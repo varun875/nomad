@@ -25,9 +25,7 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.varun.nomad"
     compileSdk = flutter.compileSdkVersion
-    // flutter.ndkVersion resolved to a partial (interrupted) NDK download;
-    // pin to the NDK actually installed in the SDK so builds are reproducible.
-    ndkVersion = "29.0.13113456"
+    ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
