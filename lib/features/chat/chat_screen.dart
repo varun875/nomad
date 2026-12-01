@@ -1833,9 +1833,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     final modelName = selectedModel?.name ?? '';
 
                     String suffix = '';
-                    if (modelName.toLowerCase().contains('nano')) {
-                      suffix = ' Nano';
-                    } else if (modelName.toLowerCase().contains('lite')) {
+                    if (modelName.toLowerCase().contains('lite')) {
                       suffix = ' Lite';
                     } else if (modelName.toLowerCase().contains('creative')) {
                       suffix = ' Creative';
@@ -2890,9 +2888,7 @@ class _ModelPickerDropdownState extends State<_ModelPickerDropdown>
           final model = entry.value;
           String modelSuffix = '';
           final mn = model.name.toLowerCase();
-          if (mn.contains('nano')) {
-            modelSuffix = ' Nano';
-          } else if (mn.contains('lite')) {
+          if (mn.contains('lite')) {
             modelSuffix = ' Lite';
           } else if (mn.contains('steady')) {
             modelSuffix = ' Steady';

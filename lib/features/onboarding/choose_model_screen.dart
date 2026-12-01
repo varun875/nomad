@@ -40,7 +40,7 @@ class _ChooseModelScreenState extends ConsumerState<ChooseModelScreen> {
         _deviceRAM = ram;
         _models = models;
         _isLoading = false;
-        if (models.isNotEmpty) _selectedModel = models.first;
+        if (models.isNotEmpty) _selectedModel = models.last;
       });
     }
   }

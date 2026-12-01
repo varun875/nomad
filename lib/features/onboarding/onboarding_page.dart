@@ -41,9 +41,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _loadModels() async {
     final models = await ModelService.getRecommendedModels();
     if (!mounted) return;
+
+    // Keep at most 3 models, preferring the highest tiers that fit the device
+    // RAM, and pre-select the best fit for the device.
+    final top3 = models.length > 3
+        ? models.sublist(models.length - 3)
+        : models;
+
     setState(() {
-      _models = models.take(3).toList(growable: false);
-      _selectedModel = models.isEmpty ? null : models.first;
+      _models = top3;
+      _selectedModel = top3.isEmpty ? null : top3.last;
       _isLoadingModels = false;
     });
   }

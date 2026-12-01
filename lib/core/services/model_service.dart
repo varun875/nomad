@@ -189,8 +189,6 @@ class ModelService {
         return 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf';
       case 'nomad-steady-lfm3-2b':
         return 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/LFM3-VL-2B-QAD-Q4_0.gguf';
-      case 'nomad-steady-gemma4-e2b':
-        return 'https://huggingface.co/unsloth/gemma-4-E2B-it-qat-mobile-GGUF/resolve/main/gemma-4-E2B-it-qat-UD-Q2_K_XL.gguf';
       case 'nomad-smart-gemma4-e4b':
         return 'https://huggingface.co/Finn-Technologies/e1/resolve/main/e1.Q4_K_M.gguf';
       case 'nomad-pro-bonsai25-27b':
@@ -206,8 +204,6 @@ class ModelService {
         return 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf';
       case 'nomad-steady-lfm3-2b':
         return 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/mmproj-LFM3-VL-2B-Q8_0.gguf';
-      case 'nomad-steady-gemma4-e2b':
-        return 'https://huggingface.co/unsloth/gemma-4-E2B-it-qat-mobile-GGUF/resolve/main/mmproj-F16.gguf';
       case 'nomad-smart-gemma4-e4b':
         return 'https://huggingface.co/Finn-Technologies/e1/resolve/main/mmproj-e1.gguf';
       case 'nomad-pro-bonsai25-27b':
@@ -226,8 +222,6 @@ class ModelService {
         return 'unsloth/Qwen3.5-0.8B-GGUF';
       case 'nomad-steady-lfm3-2b':
         return 'LiquidAI/LFM3-VL-2B-GGUF';
-      case 'nomad-steady-gemma4-e2b':
-        return 'unsloth/gemma-4-E2B-it-qat-mobile-GGUF';
       case 'nomad-smart-gemma4-e4b':
         return 'Finn-Technologies/e1';
       case 'nomad-pro-bonsai25-27b':
@@ -243,8 +237,6 @@ class ModelService {
         return 'Qwen3.5-0.8B-Q4_K_M.gguf';
       case 'nomad-steady-lfm3-2b':
         return 'LFM3-VL-2B-QAD-Q4_0.gguf';
-      case 'nomad-steady-gemma4-e2b':
-        return 'gemma-4-E2B-it-qat-UD-Q2_K_XL.gguf';
       case 'nomad-smart-gemma4-e4b':
         return 'e1.Q4_K_M.gguf';
       case 'nomad-pro-bonsai25-27b':
@@ -265,8 +257,6 @@ class ModelService {
         'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
     'nomad-steady-lfm3-2b':
         '621c455376cb96a20891697deb9975c6fb47dd5ea98ed3ad1f3b7e8f24f0b1e6',
-    'nomad-steady-gemma4-e2b':
-        '0a5bbc20f91f92da96ab4870fa71b356c45b8500a7b8b9c3e0eb48359b72da28',
     'nomad-smart-gemma4-e4b':
         'f70cff4e2c80b68872446a5e87715d84eb1d080f8cea3b73f3802535f8c36782',
     'nomad-pro-bonsai25-27b':
@@ -280,8 +270,6 @@ class ModelService {
         '56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453',
     'nomad-steady-lfm3-2b':
         'c5c5b58d544a18da919172d2d0368090ea1a4a351b6feb7f8a326a264a5918ab',
-    'nomad-steady-gemma4-e2b':
-        '13c8966d1635d02e6727f27402880614906fa291850c07feda18dbcddf2291b6',
     'nomad-smart-gemma4-e4b':
         '0d59fc5ceca55f0a3f5398ceaca87349597bdae2597b23619c435f164a0c0c52',
     'nomad-pro-bonsai25-27b':

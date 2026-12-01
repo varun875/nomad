@@ -78,10 +78,10 @@ class InferenceService {
   /// attach `TextToSpeechEngine` without a second model load.
   LlamaEngine? get engine => _engine;
 
-  /// Whether the loaded model is the audio-capable Omni model.
-  bool get isOmniLoaded =>
-      _loadedModelPath != null &&
-      _loadedModelPath!.replaceAll('\\', '/').contains('nomad-omni');
+  /// Nomad Omni left the lineup in v0.2.1 and selection is catalog-driven, so
+  /// no model can be the audio-capable Omni anymore. Kept as a hard false so
+  /// the native TTS path in [Lfm3TtsService] stays gated off.
+  bool get isOmniLoaded => false;
 
   String? get modelName =>
       _loadedModelPath?.split('/').last.replaceAll('.gguf', '');
