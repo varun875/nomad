@@ -1,6 +1,6 @@
 name: nomad
 description: On-device AI assistant for mobile, tablet, and desktop
-version: 0.2.0+2
+version: 0.2.1+3
 publish_to: 'none'
 environment:
   sdk: ">=3.10.7 <4.0.0"

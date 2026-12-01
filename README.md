@@ -194,12 +194,13 @@ lib/
 - **No telemetry** — zero analytics, zero tracking
 - **Offline text chat** — downloaded-model text chat works without internet. Web search and the selected system speech provider may send requests over the network.
 
-## What's new in v0.2.0
+## What's new in v0.2.1
 
-- **Nomad Steady on 4 GB phones** — Liquid AI LFM3-VL-2B (`QAD Q4_0`, 1.0 GB + 203 MB projector) replaces LFM 2.5 VL 3B: ~540 MB smaller, adds video understanding and thinking, and drops the RAM recommendation from 5 GB+ to 4 GB+
-- **Search your way** — optional SearXNG (self-hosted, LAN supported) and Brave Search API (bring-your-own key) backends, plus a Wi-Fi-only downloads toggle and free-storage checks before model downloads
-- **Nomad Pro tier** — PrismML Ternary Bonsai 2.5 27B (`Q2_0`), a 1.76-bit ternary agentic model with FP16-level tool calling, 262K context and a native vision tower, for 16 GB devices
-- **TinyFish web search** — live, uncached browser-rendered search via Monid as default web search (100% free, fast, bypasses anti-bot blocks)
+- **Live stats** — a small `tok/s` and context meter under each reply, including while the answer is still streaming
+- **Faster model downloads** — big `.gguf` files pull across four connections
+- **Attach text and code** — drop `.txt`, `.md`, `.py`, `.dart`, and other text files into chat; the cap scales to the loaded context window so a 4 GB phone is not flooded
+- **Onboarding** — the Next button and model pills show in light mode, and the best-fit tier is pre-selected
+- **Honest download progress** — the bar uses the real model size plus the vision projector
 
 ## License
 
