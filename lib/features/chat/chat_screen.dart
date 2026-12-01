@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -179,7 +181,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   late final AnimationController _modeController;
   late final Animation<double> _modeT;
 
-  bool _showTokenSpeed = false;
+  bool _showTokenSpeed = true;
+  final List<_TextAttachment> _attachedFiles = [];
+  Stopwatch? _decodeClock;
+  String _liveStatsLabel = '';
 
   /// Randomly selected suggestions for empty state.
   List<String> _suggestions = [];
@@ -232,9 +237,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _controller.clear();
     _contextSummary = null;
     _streamingTextNotifier.value = '';
+    _liveStatsLabel = '';
+    _decodeClock = null;
     _shuffleSuggestions();
     setState(() {
       _attachedImages = [];
+      _attachedFiles.clear();
       _isStreaming = false;
       _isModelLoading = false;
       _isClearingChat = false;
@@ -355,6 +363,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     List<String>? audioPaths,
     List<ToolDefinition>? tools,
   }) async {
+    _decodeClock = Stopwatch();
     final stream = ref.read(chatInferenceProvider).streamChat(
           modelId: model.id,
           prompt: prompt,
@@ -382,9 +391,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     await for (final token in _readTokens(stream, generation)) {
       if (!_isCurrent(generation) || _shouldStop) break;
       if (_isModelLoading) setState(() => _isModelLoading = false);
+      if (!(_decodeClock?.isRunning ?? false)) {
+        (_decodeClock ??= Stopwatch()).start();
+      }
       buffer.write(token);
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       if (nowMs - lastUiFlushMs >= uiFlushIntervalMs) {
+        _liveStatsLabel = _liveContextMeter(buffer.length);
         _streamingTextNotifier.value = buffer.toString();
         lastUiFlushMs = nowMs;
       }
@@ -394,9 +407,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // Flush any tokens withheld by the throttle so the fully streamed text is
     // visible before it is swapped for the persisted message bubble.
     if (!_isCurrent(generation)) return buffer.toString();
+    _liveStatsLabel = _liveContextMeter(buffer.length);
     _streamingTextNotifier.value = buffer.toString();
 
     return buffer.toString();
+  }
+
+  String _liveContextMeter(int outputChars) {
+    if (!_showTokenSpeed || outputChars <= 0) return '';
+    final inference = ref.read(chatInferenceProvider);
+    final outputTokens = (outputChars / 3.5).round().clamp(1, 1 << 30);
+    final elapsedMs = _decodeClock?.elapsedMilliseconds ?? 0;
+    final tokPerSec =
+        elapsedMs > 0 ? outputTokens / (elapsedMs / 1000.0) : 0.0;
+    return formatContextMeter(
+      tokPerSec: tokPerSec,
+      usedTokens: inference.lastPromptTokens + outputTokens,
+      contextLimit: inference.contextSize,
+    );
   }
 
   String? _extractHtml(String text) {
@@ -432,9 +460,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (voiceReply != null && !voiceReply.isCurrent) return;
     final text = _controller.text.trim();
     final attachedImages = List<String>.from(_attachedImages);
+    final attachedFiles = List<_TextAttachment>.from(_attachedFiles);
     final attachedAudio = voiceAudioPath ?? '';
-    if ((text.isEmpty && attachedImages.isEmpty && attachedAudio.isEmpty) ||
-        _isStreaming) return;
+    final composedText = composeUserMessage(
+      text,
+      attachedFiles.map((file) => (name: file.name, content: file.content)),
+    );
+    if ((composedText.isEmpty &&
+            attachedImages.isEmpty &&
+            attachedAudio.isEmpty) ||
+        _isStreaming) {
+      return;
+    }
     final inference = ref.read(chatInferenceProvider);
     if (inference.isGenerating) {
       if (voiceReply != null) {
@@ -452,6 +489,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (defaultTargetPlatform == TargetPlatform.android &&
         voiceReply == null &&
         attachedImages.isEmpty &&
+        attachedFiles.isEmpty &&
         attachedAudio.isEmpty &&
         !_isCreationMode) {
       final command = AssistantCommand.parse(text);
@@ -484,6 +522,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
 
     final generation = ++_generation;
+    _decodeClock = Stopwatch();
+    _liveStatsLabel = '';
     final isCreation = _isCreationMode;
     final creationType = _creationType;
     final buffer = StringBuffer();
@@ -513,10 +553,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final conversationId = chat.ensureConversationId();
       final historyMessages =
           List<ChatMessage>.of(ref.read(chatMessagesProvider));
-      final displayText =
-          text.isEmpty && attachedAudio.isNotEmpty ? 'Voice message' : text;
+      final userText = composedText.isNotEmpty
+          ? composedText
+          : (attachedAudio.isNotEmpty ? 'Voice message' : text);
       final userMessage = ChatMessage(
-          text: displayText,
+          text: userText,
           fromUser: true,
           time: DateTime.now(),
           imagePaths: attachedImages);
@@ -526,6 +567,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!context.isDesktop) _focusNode.unfocus();
       setState(() {
         _attachedImages = [];
+        _attachedFiles.clear();
         _isModelLoading = !inference.isLoaded ||
             inference.modelPath != selectedModel.localPath;
       });
@@ -557,8 +599,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           });
         }
       }
-      final actualPrompt = text.isNotEmpty
-          ? text
+      final actualPrompt = composedText.isNotEmpty
+          ? composedText
           : attachedAudio.isNotEmpty
               ? 'Answer the spoken request.'
               : 'Describe this image.';
@@ -650,6 +692,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           time: DateTime.now(),
           outputTokPerSec: inference.lastOutputTokPerSec,
           outputTokens: inference.lastOutputTokens,
+          contextTokens:
+              inference.lastPromptTokens + inference.lastOutputTokens,
+          contextLimit: inference.contextSize,
         );
         ref.read(chatMessagesProvider.notifier).addMessage(reply);
         await _saveConversation(
@@ -769,6 +814,105 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           for (final img in images) img.path,
         ];
       });
+    }
+  }
+
+  static const _textExtensions = [
+    'txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'log',
+    'py', 'dart', 'js', 'ts', 'tsx', 'jsx', 'html', 'css', 'xml',
+    'yaml', 'yml', 'sh', 'kt', 'java', 'c', 'cpp', 'h', 'hpp',
+    'rs', 'go', 'rb', 'swift', 'sql', 'toml', 'ini', 'cfg',
+    'gradle', 'php', 'lua',
+  ];
+  static const _maxTextAttachments = 4;
+  static const _maxAttachmentChars = 48000;
+
+  Future<List<int>> _readAttachmentHead(PlatformFile picked, int length) async {
+    const cap = 96 * 1024;
+    final path = picked.path;
+    if (path != null) {
+      final raf = await File(path).open();
+      try {
+        return await raf.read(math.min(length, cap));
+      } finally {
+        await raf.close();
+      }
+    }
+    final bytes = <int>[];
+    await for (final chunk in picked.readAsByteStream()) {
+      final remaining = cap - bytes.length;
+      if (remaining <= 0) break;
+      bytes.addAll(
+        chunk.length <= remaining ? chunk : chunk.sublist(0, remaining),
+      );
+    }
+    return bytes;
+  }
+
+  /// Read a text, code, or log file on device and hold it until send.
+  Future<void> _pickTextFiles() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: _textExtensions,
+    );
+    if (result.isEmpty || !mounted) return;
+    final next = List<_TextAttachment>.from(_attachedFiles);
+    var skipped = false;
+    for (final picked in result) {
+      if (next.length >= _maxTextAttachments) {
+        skipped = true;
+        break;
+      }
+      try {
+        final knownLength = picked.lengthSync() ?? await picked.length();
+        if (knownLength == 0) {
+          skipped = true;
+          continue;
+        }
+        final bytes = await _readAttachmentHead(
+          picked,
+          knownLength ?? 96 * 1024,
+        );
+        if (bytes.contains(0)) {
+          skipped = true;
+          continue;
+        }
+        var text = utf8.decode(bytes, allowMalformed: true);
+        final hitCap = text.length > _maxAttachmentChars ||
+            (knownLength != null && knownLength > bytes.length) ||
+            (knownLength == null && bytes.length >= 96 * 1024);
+        if (hitCap) {
+          text =
+              '${text.substring(0, math.min(text.length, _maxAttachmentChars))}'
+              '\n\n[truncated]';
+        }
+        if (text.trim().isEmpty) {
+          skipped = true;
+          continue;
+        }
+        next.add(_TextAttachment(picked.name, text));
+      } catch (_) {
+        skipped = true;
+      }
+    }
+    if (!mounted) return;
+    if (next.length == _attachedFiles.length) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+          'Could not read that file. Choose a text, code, or log file.',
+        ),
+      ));
+      return;
+    }
+    setState(() {
+      _attachedFiles
+        ..clear()
+        ..addAll(next);
+    });
+    if (skipped && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Some files were skipped. Text, code, and logs only.'),
+      ));
     }
   }
 
@@ -903,7 +1047,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final prefs = await SharedPreferences.getInstance();
     if (mounted) {
       setState(
-        () => _showTokenSpeed = prefs.getBool('showTokenSpeed') ?? false,
+        () => _showTokenSpeed = prefs.getBool('showTokenSpeed') ?? true,
       );
     }
   }
@@ -1306,6 +1450,78 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const SizedBox(height: 10),
+                                if (_attachedFiles.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: SizedBox(
+                                      height: 36,
+                                      child: ListView.separated(
+                                        scrollDirection: Axis.horizontal,
+                                        itemCount: _attachedFiles.length,
+                                        separatorBuilder: (_, __) =>
+                                            const SizedBox(width: 8),
+                                        itemBuilder: (context, index) {
+                                          final file = _attachedFiles[index];
+                                          return Container(
+                                            padding: const EdgeInsets.only(
+                                              left: 12,
+                                              right: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: nomad.surface,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color: nomad.border,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.description_outlined,
+                                                  size: 16,
+                                                  color: nomad.textSecondary,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                ConstrainedBox(
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                    maxWidth: 160,
+                                                  ),
+                                                  child: Text(
+                                                    file.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: textTheme.bodySmall
+                                                        ?.copyWith(
+                                                      color: nomad.textPrimary,
+                                                      fontSize: 13,
+                                                    ),
+                                                  ),
+                                                ),
+                                                GestureDetector(
+                                                  onTap: () => setState(() =>
+                                                      _attachedFiles
+                                                          .removeAt(index)),
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.all(6),
+                                                    child: Icon(
+                                                      Icons.close,
+                                                      size: 14,
+                                                      color:
+                                                          nomad.textSecondary,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
                                 if (_attachedImages.isNotEmpty)
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 8),
@@ -1637,7 +1853,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                             onStop:
                                                                                 _stopGeneration,
                                                                             isEnabled:
-                                                                                _hasText || _attachedImages.isNotEmpty,
+                                                                                _hasText ||
+                                                                                    _attachedImages
+                                                                                        .isNotEmpty ||
+                                                                                    _attachedFiles
+                                                                                        .isNotEmpty,
                                                                             isStreaming:
                                                                                 _isStreaming,
                                                                           ),
@@ -1781,6 +2001,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         onPickFile: () {
                           _closeAddMenu();
                           _pickImages();
+                        },
+                        onPickText: () {
+                          _closeAddMenu();
+                          _pickTextFiles();
                         },
                         onSelectCreationType: (type) =>
                             _enterCreationMode(type),
@@ -2044,14 +2268,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
       bubbleContent = textContent;
     } else {
-      final textContent = Text(
-        msg.text,
-        style: textTheme.bodyMedium?.copyWith(
-          color: nomad.textPrimary,
-          height: 1.22,
-        ),
-      );
-
+      final fileNames = attachedFileNames(msg.text);
+      final question = fileNames.isEmpty ? msg.text : visibleUserText(msg.text);
       bubbleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
@@ -2077,7 +2295,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 }).toList(),
               ),
             ),
-          textContent,
+          if (fileNames.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(bottom: question.isEmpty ? 0 : 8),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                children: [
+                  for (final name in fileNames)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: nomad.background.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        name,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: nomad.textPrimary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (question.isNotEmpty)
+            Text(
+              question,
+              style: textTheme.bodyMedium?.copyWith(
+                color: nomad.textPrimary,
+                height: 1.22,
+              ),
+            ),
         ],
       );
     }
@@ -2213,9 +2467,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ref
         .read(chatMessagesProvider.notifier)
         .setMessages(earlierMessages.sublist(0, userMsgIndex));
-    _controller.text = userMsg.text;
+    final question = visibleUserText(userMsg.text);
+    _controller.text = question;
     _controller.selection = TextSelection.fromPosition(
-      TextPosition(offset: userMsg.text.length),
+      TextPosition(offset: question.length),
     );
     setState(() => _hasText = true);
     _sendMessage();
@@ -2228,12 +2483,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     required bool isError,
     bool showTokenSpeed = false,
   }) {
-    final hasStats = showTokenSpeed &&
-        !isError &&
-        (msg.outputTokPerSec > 0 || msg.outputTokens > 0);
-    final tg = msg.outputTokPerSec > 0
-        ? '${msg.outputTokPerSec.toStringAsFixed(1)} t/s'
-        : null;
+    final meter = formatContextMeter(
+      tokPerSec: msg.outputTokPerSec,
+      usedTokens: msg.contextTokens > 0 ? msg.contextTokens : msg.outputTokens,
+      contextLimit: msg.contextLimit,
+    );
+    final hasStats = showTokenSpeed && !isError && meter.isNotEmpty;
 
     return Padding(
       padding: const EdgeInsets.only(top: 10),
@@ -2283,13 +2538,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ),
           ),
           if (hasStats) ...[
-            const SizedBox(width: 10),
-            Text(
-              '${tg != null ? 'Output Speed: $tg' : ''}${msg.outputTokens > 0 ? '  \u2022  ${msg.outputTokens} tok' : ''}',
-              style: textTheme.labelMedium?.copyWith(
-                color: nomad.textSecondary.withValues(alpha: 0.5),
-                fontSize: 10,
-              ),
+            const SizedBox(width: 4),
+            _ContextMeterBadge(
+              label: meter,
+              nomad: nomad,
+              textTheme: textTheme,
             ),
           ],
         ],
@@ -2352,9 +2605,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             if (cleanText.isEmpty) {
               return const SizedBox.shrink();
             }
-            return Text(
-              cleanText,
-              style: textTheme.bodyMedium?.copyWith(height: 1.45),
+            final nomad = Theme.of(context).extension<NomadColorsExtension>()!;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  cleanText,
+                  style: textTheme.bodyMedium?.copyWith(height: 1.45),
+                ),
+                if (_showTokenSpeed && _liveStatsLabel.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: _ContextMeterBadge(
+                      label: _liveStatsLabel,
+                      nomad: nomad,
+                      textTheme: textTheme,
+                    ),
+                  ),
+              ],
             );
           },
         ),
@@ -2484,6 +2752,7 @@ class _ComposerAddButton extends StatelessWidget {
 
 class _AddMenuPanel extends StatefulWidget {
   final VoidCallback onPickFile;
+  final VoidCallback onPickText;
   final void Function(String type) onSelectCreationType;
   final VoidCallback onToggleSearch;
   final bool searchEnabled;
@@ -2493,6 +2762,7 @@ class _AddMenuPanel extends StatefulWidget {
 
   const _AddMenuPanel({
     required this.onPickFile,
+    required this.onPickText,
     required this.onSelectCreationType,
     required this.onToggleSearch,
     required this.searchEnabled,
@@ -2549,7 +2819,7 @@ class _AddMenuPanelState extends State<_AddMenuPanel>
   /// the middle. On close, reverse: top slides down first.
   /// The top item (last to appear on open) gets a subtle bounce.
   Widget _cascadeItem(int visualIndex, Widget child) {
-    final itemCount = 3;
+    final itemCount = 4;
     // visualIndex 0 = topmost, itemCount-1 = bottommost (closest to composer)
     // On open: bottom animates first → reverse visual order
     // On close: top animates first → forward visual order
@@ -2611,12 +2881,19 @@ class _AddMenuPanelState extends State<_AddMenuPanel>
           _cascadeItem(
             0,
             _AddMenuRow(
-              label: 'Attach file or image',
+              label: 'Attach image',
               onTap: widget.onPickFile,
             ),
           ),
           _cascadeItem(
             1,
+            _AddMenuRow(
+              label: 'Attach text or code',
+              onTap: widget.onPickText,
+            ),
+          ),
+          _cascadeItem(
+            2,
             _AddMenuRow(
               label:
                   widget.isCreationMode ? 'Creation mode is on' : 'Creations',
@@ -2663,7 +2940,7 @@ class _AddMenuPanelState extends State<_AddMenuPanel>
             ),
           if (!widget.isCreationMode)
             _cascadeItem(
-              2,
+              3,
               _AddMenuRow(
                 label: widget.searchEnabled ? 'Web search · on' : 'Web search',
                 onTap: widget.onToggleSearch,
@@ -2676,7 +2953,7 @@ class _AddMenuPanelState extends State<_AddMenuPanel>
             ),
           if (widget.isCreationMode)
             _cascadeItem(
-              2,
+              3,
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                 child: Text(
@@ -3211,6 +3488,45 @@ class _PulseTextState extends State<_PulseText>
         );
       },
       child: Text(widget.text, style: widget.style),
+    );
+  }
+}
+
+class _TextAttachment {
+  const _TextAttachment(this.name, this.content);
+
+  final String name;
+  final String content;
+}
+
+class _ContextMeterBadge extends StatelessWidget {
+  const _ContextMeterBadge({
+    required this.label,
+    required this.nomad,
+    required this.textTheme,
+  });
+
+  final String label;
+  final NomadColorsExtension nomad;
+  final TextTheme textTheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: nomad.textPrimary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: textTheme.labelMedium?.copyWith(
+          color: nomad.textSecondary.withValues(alpha: 0.72),
+          fontSize: 11,
+          height: 1.1,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }

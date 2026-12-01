@@ -314,15 +314,15 @@ class _DetailSlide extends StatelessWidget {
           right: 0,
           bottom: 0,
           height: sheetHeight,
-          child: Container(
-            decoration: BoxDecoration(
-              color: nomad.surface,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
-              ),
+          child: Material(
+            color: nomad.surface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(20),
             ),
-            padding: const EdgeInsets.fromLTRB(25, 34, 25, 34),
-            child: Column(
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(25, 34, 25, 34),
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
@@ -351,6 +351,7 @@ class _DetailSlide extends StatelessWidget {
                 ),
                 SizedBox(height: MediaQuery.paddingOf(context).bottom),
               ],
+            ),
             ),
           ),
         ),

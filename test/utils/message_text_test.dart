@@ -57,8 +57,7 @@ void main() {
       );
     });
 
-    test('extracts <|think|> content to end of string when no turn marker',
-        () {
+    test('extracts <|think|> content to end of string when no turn marker', () {
       expect(extractThinking('<|think|>\nreasoning only'), 'reasoning only');
     });
 
@@ -83,6 +82,49 @@ void main() {
 
     test('leaves plain text untouched', () {
       expect(stripThinkingTags('  just text  '), 'just text');
+    });
+  });
+
+  group('text attachments', () {
+    test('embeds a file fence and keeps the question visible', () {
+      final message = composeUserMessage('What does this do?', [
+        (name: 'main.dart', content: 'void main() {}'),
+      ]);
+      expect(visibleUserText(message), 'What does this do?');
+      expect(attachedFileNames(message), ['main.dart']);
+      expect(message, contains('```file:main.dart\nvoid main() {}\n```'));
+    });
+
+    test('a file with no question is still a message', () {
+      final message = composeUserMessage('', [
+        (name: 'notes.md', content: '# Hi'),
+      ]);
+      expect(visibleUserText(message), isEmpty);
+      expect(attachedFileNames(message), ['notes.md']);
+    });
+  });
+
+  group('formatContextMeter', () {
+    test('matches the chat badge', () {
+      expect(
+        formatContextMeter(
+          tokPerSec: 14.2,
+          usedTokens: 1100,
+          contextLimit: 4000,
+        ),
+        '14.2 tok/s • 1.1k/4k',
+      );
+    });
+
+    test('omits a half that is unknown', () {
+      expect(
+        formatContextMeter(tokPerSec: 0, usedTokens: 12, contextLimit: 2048),
+        '12/2k',
+      );
+      expect(
+        formatContextMeter(tokPerSec: 8, usedTokens: 0, contextLimit: 0),
+        '8.0 tok/s',
+      );
     });
   });
 }

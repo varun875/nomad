@@ -26,6 +26,7 @@ class ModelService {
       description:
           'Ultra-lightweight vision model under 1B parameters. Fast inference with image understanding. Perfect for devices with limited RAM.',
       sizeMB: 533,
+      totalBytes: 532517120,
       mmprojBytes: 204987232,
       requiredRAM: 3,
       speed: 5.0,

@@ -5,8 +5,7 @@ void main() {
   group('ModelService recommendations', () {
     test('4 GB onboarding recommends Lite and Steady', () async {
       final models = await ModelService.getRecommendedModels(ramGB: 4);
-      expect(models.map((model) => model.name),
-          ['Nomad Lite', 'Nomad Steady']);
+      expect(models.map((model) => model.name), ['Nomad Lite', 'Nomad Steady']);
     });
 
     test('the full catalog is still visible on a 4 GB device', () async {
@@ -15,7 +14,7 @@ void main() {
     });
 
     test('larger devices retain their recommended models', () async {
-      expect(await ModelService.getRecommendedModels(ramGB: 16), hasLength(5));
+      expect(await ModelService.getRecommendedModels(ramGB: 16), hasLength(4));
     });
   });
 
@@ -40,14 +39,14 @@ void main() {
       ]);
     });
 
-    test('exposes four models on a 7GB device', () {
+    test('exposes three models on a 7GB device', () {
       final filtered = ModelService.filterByRam(models, 7);
-      expect(filtered, hasLength(4));
+      expect(filtered, hasLength(3));
     });
 
-    test('exposes all five models on a 16GB+ device', () {
+    test('exposes all four models on a 16GB+ device', () {
       final filtered = ModelService.filterByRam(models, 16);
-      expect(filtered, hasLength(5));
+      expect(filtered, hasLength(4));
     });
 
     test('returns an empty list for a device with no compatible models', () {
@@ -67,11 +66,14 @@ void main() {
       final models = ModelService.getAllModels();
       expect(models, hasLength(4));
       expect(models.every((m) => m.id.startsWith('nomad-')), isTrue);
+      final lite = models.firstWhere((m) => m.id == 'nomad-lite-qwen-3.5-0.8b');
+      expect(lite.totalBytes, 532517120);
     });
 
     test('configures Nomad Pro as Ternary Bonsai 2.5', () {
-      final pro = ModelService.getAllModels()
-          .firstWhere((m) => m.id == 'nomad-pro-bonsai25-27b');
+      final pro = ModelService.getAllModels().firstWhere(
+        (m) => m.id == 'nomad-pro-bonsai25-27b',
+      );
       expect(pro.name, 'Nomad Pro');
       expect(pro.baseModel, 'Ternary Bonsai 2.5 27B (Q2_0)');
       expect(pro.requiredRAM, 16);

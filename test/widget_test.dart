@@ -11,6 +11,8 @@ void main() {
         imagePaths: ['/tmp/a.png'],
         outputTokPerSec: 12.5,
         outputTokens: 250,
+        contextTokens: 1100,
+        contextLimit: 4096,
       );
 
       final restored = ChatMessage.fromJson(msg.toJson());
@@ -21,6 +23,8 @@ void main() {
       expect(restored.imagePaths, ['/tmp/a.png']);
       expect(restored.outputTokPerSec, 12.5);
       expect(restored.outputTokens, 250);
+      expect(restored.contextTokens, 1100);
+      expect(restored.contextLimit, 4096);
     });
 
     test('uses defaults for missing optional fields', () {
@@ -33,6 +37,8 @@ void main() {
       expect(restored.imagePaths, isEmpty);
       expect(restored.outputTokPerSec, 0);
       expect(restored.outputTokens, 0);
+      expect(restored.contextTokens, 0);
+      expect(restored.contextLimit, 0);
     });
   });
 
@@ -42,7 +48,11 @@ void main() {
         id: '123',
         title: 'Test chat',
         messages: [
-          ChatMessage(text: 'Hi', fromUser: true, time: DateTime.utc(2026, 7, 31)),
+          ChatMessage(
+            text: 'Hi',
+            fromUser: true,
+            time: DateTime.utc(2026, 7, 31),
+          ),
           ChatMessage(
             text: 'Hello!',
             fromUser: false,

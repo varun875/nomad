@@ -25,7 +25,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _showTokenSpeed = false;
+  bool _showTokenSpeed = true;
   int? _threadOverride;
   bool _wifiOnly = false;
   bool _tinyfishSet = false;
@@ -46,7 +46,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final braveSet = await search.hasBraveKey();
     if (mounted) {
       setState(() {
-        _showTokenSpeed = prefs.getBool('showTokenSpeed') ?? false;
+        _showTokenSpeed = prefs.getBool('showTokenSpeed') ?? true;
         _threadOverride = prefs.getInt(
           InferenceService.generationThreadsPreference,
         );

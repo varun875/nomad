@@ -53,6 +53,8 @@ class _Inference extends Fake implements InferenceService {
   @override
   int get lastOutputTokens => 0;
   @override
+  int get lastPromptTokens => 0;
+  @override
   Stream<String> streamChat(
       {required String modelId,
       required String prompt,

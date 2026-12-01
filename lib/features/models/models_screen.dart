@@ -389,8 +389,22 @@ class _ModelCard extends StatelessWidget {
   }
 
   /// Total download payload: the model file plus its vision projector.
-  int get _totalBytes =>
-      (model.totalBytes ?? model.sizeMB * 1024 * 1024) + (model.mmprojBytes ?? 0);
+  ///
+  /// Prefer the catalog sizes. An in-progress record stores the combined
+  /// total on [HFModel.totalBytes], and adding the projector again would
+  /// overshoot the progress line.
+  int get _totalBytes {
+    for (final catalog in ModelService.getAllModels()) {
+      if (catalog.id != model.id) continue;
+      final fileBytes = catalog.totalBytes ?? catalog.sizeMB * 1024 * 1024;
+      final projector = ModelService.getMmprojUrl(catalog.id) != null
+          ? (catalog.mmprojBytes ?? model.mmprojBytes ?? 0)
+          : 0;
+      return fileBytes + projector;
+    }
+    return (model.totalBytes ?? model.sizeMB * 1024 * 1024) +
+        (model.mmprojBytes ?? 0);
+  }
 
   String _formatBytes(num bytes) {
     if (bytes >= 1024 * 1024 * 1024) {

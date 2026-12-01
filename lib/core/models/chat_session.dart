@@ -1,4 +1,3 @@
-
 class ChatMessage {
   final String text;
   final bool fromUser;
@@ -7,6 +6,12 @@ class ChatMessage {
   final double outputTokPerSec;
   final int outputTokens;
 
+  /// Prompt tokens plus generated tokens for this reply.
+  final int contextTokens;
+
+  /// Context window the reply was generated against.
+  final int contextLimit;
+
   ChatMessage({
     required this.text,
     required this.fromUser,
@@ -14,6 +19,8 @@ class ChatMessage {
     this.imagePaths = const [],
     this.outputTokPerSec = 0,
     this.outputTokens = 0,
+    this.contextTokens = 0,
+    this.contextLimit = 0,
   });
 
   Map<String, dynamic> toJson() {
@@ -24,6 +31,8 @@ class ChatMessage {
       'imagePaths': imagePaths,
       'outputTokPerSec': outputTokPerSec,
       'outputTokens': outputTokens,
+      'contextTokens': contextTokens,
+      'contextLimit': contextLimit,
     };
   }
 
@@ -35,6 +44,8 @@ class ChatMessage {
       imagePaths: (json['imagePaths'] as List?)?.cast<String>() ?? [],
       outputTokPerSec: (json['outputTokPerSec'] as num?)?.toDouble() ?? 0,
       outputTokens: (json['outputTokens'] as num?)?.toInt() ?? 0,
+      contextTokens: (json['contextTokens'] as num?)?.toInt() ?? 0,
+      contextLimit: (json['contextLimit'] as num?)?.toInt() ?? 0,
     );
   }
 }

@@ -73,3 +73,67 @@ bool looksTruncated(String text) {
   }
   return false;
 }
+
+final _attachedFilePattern = RegExp(
+  r'```file:([^\n\r]+)\n([\s\S]*?)```',
+);
+
+/// Fold plain-text attachments into the user message the model actually sees.
+/// Each file is a fenced block tagged `file:<name>` so the chat bubble can
+/// show the name without dumping the body.
+String composeUserMessage(
+  String question,
+  Iterable<({String name, String content})> files,
+) {
+  final blocks = [
+    for (final file in files)
+      if (file.content.isNotEmpty)
+        '```file:${file.name}\n${file.content.replaceAll('```', '` ` `')}\n```',
+  ];
+  if (blocks.isEmpty) return question.trim();
+  final body = blocks.join('\n\n');
+  final trimmed = question.trim();
+  return trimmed.isEmpty ? body : '$trimmed\n\n$body';
+}
+
+/// User-visible question, with attached-file fences removed.
+String visibleUserText(String text) {
+  return text.replaceAll(_attachedFilePattern, '').trim();
+}
+
+/// Filenames embedded by [composeUserMessage], in order.
+List<String> attachedFileNames(String text) {
+  return [
+    for (final match in _attachedFilePattern.allMatches(text))
+      match.group(1)!.trim(),
+  ];
+}
+
+/// `14.2 tok/s • 1.1k/4k`. Either half is omitted when it is unknown.
+String formatContextMeter({
+  required double tokPerSec,
+  required int usedTokens,
+  required int contextLimit,
+}) {
+  final parts = <String>[];
+  if (tokPerSec > 0) {
+    parts.add('${tokPerSec.toStringAsFixed(1)} tok/s');
+  }
+  if (contextLimit > 0) {
+    parts.add(
+      '${compactTokenCount(usedTokens)}/${compactTokenCount(contextLimit)}',
+    );
+  }
+  return parts.join(' • ');
+}
+
+/// 900 -> `900`, 1100 -> `1.1k`, 4000 -> `4k`.
+String compactTokenCount(int count) {
+  if (count < 1000) return '$count';
+  final thousands = count / 1000;
+  final nearest = thousands.roundToDouble();
+  if ((thousands - nearest).abs() < 0.05 || thousands >= 10) {
+    return '${nearest.round()}k';
+  }
+  return '${thousands.toStringAsFixed(1)}k';
+}

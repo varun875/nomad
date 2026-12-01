@@ -124,6 +124,26 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
 
 
 
+  /// Bytes of the .gguf itself. Progress records store the combined
+  /// model + projector size on [HFModel.totalBytes], so file checks have to
+  /// come from the catalog rather than that field.
+  int _modelFileBytes(HFModel model) {
+    for (final catalog in ModelService.getAllModels()) {
+      if (catalog.id == model.id) {
+        return catalog.totalBytes ?? (catalog.sizeMB * 1024 * 1024);
+      }
+    }
+    return model.sizeMB * 1024 * 1024;
+  }
+
+  /// Model file plus its vision projector, when the catalog has one.
+  int _combinedDownloadBytes(HFModel model) {
+    final projector = ModelService.getMmprojUrl(model.id) != null
+        ? (model.mmprojBytes ?? 0)
+        : 0;
+    return _modelFileBytes(model) + projector;
+  }
+
   Future<void> startDownloadWithUrl(HFModel model, String url) async {
     if (url.isEmpty) {
       print('Could not find download URL for ${model.id}');
@@ -132,10 +152,8 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
 
     // Free-storage preflight: the model file, its vision projector, and a 1 GB
     // buffer must fit before a download is started.
-    final mmprojUrl = ModelService.getMmprojUrl(model.id);
-    final neededBytes = (model.totalBytes ?? (model.sizeMB * 1024 * 1024)) +
-        (mmprojUrl != null ? (model.mmprojBytes ?? 0) : 0) +
-        (1024 * 1024 * 1024);
+    final combinedBytes = _combinedDownloadBytes(model);
+    final neededBytes = combinedBytes + (1024 * 1024 * 1024);
     final storage = await ModelService.getStorageSpace();
     final freeBytes = storage['free'] ?? 0;
     if (freeBytes > 0 && freeBytes < neededBytes) {
@@ -175,17 +193,21 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     // Flux-style: direct public HF CDN URL, no Authorization header.
     // All Nomad models are on public Unsloth/Finn repos (resolve/main),
     // so anonymous CloudFront is fastest - no token throttle or extra hop.
-    final task = DownloadTask(
+    // Four parallel range requests. Hugging Face's CDN supports them, and
+    // the 5–7 GB Smart / Pro files are the ones that feel the difference.
+    // Parallel tasks cannot be paused; cancel still stops the download.
+    final task = ParallelDownloadTask(
       url: url,
       filename: filename,
       directory: sharedDesktopModels ? 'Nomad/models' : 'models',
       baseDirectory: BaseDirectory.applicationDocuments,
       updates: Updates.statusAndProgress,
       retries: 3,
-      allowPause: true,
+      chunks: 4,
+      allowPause: false,
       taskId: model.id,
       displayName: model.name,
-      priority: 10, // High priority for faster downloading
+      priority: 10,
       requiresWiFi: await _downloadsRequireWifi(),
     );
 
@@ -213,7 +235,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
       DownloadNotificationService.onDownloadStart(
         model.id,
         model.name,
-        model.totalBytes ?? (model.sizeMB * 1024 * 1024).toInt(),
+        combinedBytes,
       );
     }
     if (!enqueued) {
@@ -242,7 +264,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     final box = Hive.box('models');
     state = state.map((m) {
       if (m.id == modelId) {
-        final modelBytes = m.totalBytes ?? (m.sizeMB * 1024 * 1024);
+        final modelBytes = _modelFileBytes(m);
         final mmprojBytes =
             ModelService.getMmprojUrl(m.id) != null ? (m.mmprojBytes ?? 0) : 0;
         final totalBytes = modelBytes + mmprojBytes;
@@ -268,7 +290,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
           progress: newPercent,
           downloadSpeed: speed >= 0 ? speed : (m.downloadSpeed ?? 0),
           downloadedBytes: downloadedBytes,
-          totalBytes: modelBytes.toInt(),
+          totalBytes: totalBytes,
         );
 
         // Persist every 5% so progress survives an app restart without
@@ -354,7 +376,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     // Verify the file actually matches the expected size. background_downloader
     // reports "complete" even when a server error page is saved under the .gguf
     // name, so a partial or bogus file would otherwise be marked as installed.
-    final expectedBytes = model.totalBytes ?? (model.sizeMB * 1024 * 1024);
+    final expectedBytes = _modelFileBytes(model);
     if (expectedBytes > 0 && fileSize < expectedBytes * 0.9) {
       print('ERROR: File size mismatch for $id: '
           '${(fileSize / 1024 / 1024).toStringAsFixed(1)} MB downloaded, '
