@@ -102,6 +102,28 @@ void main() {
       expect(visibleUserText(message), isEmpty);
       expect(attachedFileNames(message), ['notes.md']);
     });
+
+    test('the file budget matches the history trim', () {
+      expect(contextCharBudget(1536), 2957);
+      expect(contextCharBudget(2500), 4813);
+      expect(contextCharBudget(4096), 7885);
+      expect(contextCharBudget(8192), 15770);
+    });
+
+    test('a long file is clipped to the shared context budget', () {
+      final message = composeUserMessage(
+        'Explain this',
+        [
+          (name: 'big.dart', content: 'a' * 20000),
+          (name: 'also.dart', content: 'b' * 20000),
+        ],
+        maxChars: contextCharBudget(1536),
+      );
+      expect(visibleUserText(message), 'Explain this');
+      expect(attachedFileNames(message), ['big.dart']);
+      expect(message, contains('[truncated]'));
+      expect(message.length, lessThan(4000));
+    });
   });
 
   group('formatContextMeter', () {

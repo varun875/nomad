@@ -78,18 +78,48 @@ final _attachedFilePattern = RegExp(
   r'```file:([^\n\r]+)\n([\s\S]*?)```',
 );
 
+/// Character budget for one prompt slice: 55% of the context window at
+/// Nomad's 3.5 chars/token estimate. Same rule as history trimming.
+int contextCharBudget(int contextSize) {
+  if (contextSize <= 0) return 0;
+  return (contextSize * 3.5 * 0.55).round();
+}
+
+/// Shorten [content] so it fits [maxChars], keeping a truncation marker
+/// inside the budget when there is room for it.
+String clipToCharBudget(String content, int maxChars) {
+  const marker = '\n\n[truncated]';
+  if (maxChars <= 0) return '';
+  if (content.length <= maxChars) return content;
+  if (maxChars <= marker.length) return content.substring(0, maxChars);
+  return '${content.substring(0, maxChars - marker.length)}$marker';
+}
+
 /// Fold plain-text attachments into the user message the model actually sees.
 /// Each file is a fenced block tagged `file:<name>` so the chat bubble can
 /// show the name without dumping the body.
+///
+/// [maxChars] is the shared budget for every file body. Later files are
+/// dropped once that budget is spent, so a 4 GB phone (1,536 context) cannot
+/// send a laptop-sized attachment.
 String composeUserMessage(
   String question,
-  Iterable<({String name, String content})> files,
-) {
-  final blocks = [
-    for (final file in files)
-      if (file.content.isNotEmpty)
-        '```file:${file.name}\n${file.content.replaceAll('```', '` ` `')}\n```',
-  ];
+  Iterable<({String name, String content})> files, {
+  int? maxChars,
+}) {
+  var remaining = maxChars;
+  final blocks = <String>[];
+  for (final file in files) {
+    if (file.content.isEmpty) continue;
+    var body = file.content.replaceAll('```', '` ` `');
+    if (remaining != null) {
+      if (remaining <= 0) break;
+      body = clipToCharBudget(body, remaining);
+      if (body.isEmpty) continue;
+      remaining -= body.length;
+    }
+    blocks.add('```file:${file.name}\n$body\n```');
+  }
   if (blocks.isEmpty) return question.trim();
   final body = blocks.join('\n\n');
   final trimmed = question.trim();

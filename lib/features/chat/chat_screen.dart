@@ -462,9 +462,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final attachedImages = List<String>.from(_attachedImages);
     final attachedFiles = List<_TextAttachment>.from(_attachedFiles);
     final attachedAudio = voiceAudioPath ?? '';
+    final inference = ref.read(chatInferenceProvider);
     final composedText = composeUserMessage(
       text,
       attachedFiles.map((file) => (name: file.name, content: file.content)),
+      maxChars: contextCharBudget(inference.contextSize),
     );
     if ((composedText.isEmpty &&
             attachedImages.isEmpty &&
@@ -472,7 +474,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _isStreaming) {
       return;
     }
-    final inference = ref.read(chatInferenceProvider);
     if (inference.isGenerating) {
       if (voiceReply != null) {
         throw const VoiceSessionException(VoiceIssue.audioBusy);
@@ -825,10 +826,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     'gradle', 'php', 'lua',
   ];
   static const _maxTextAttachments = 4;
-  static const _maxAttachmentChars = 48000;
 
-  Future<List<int>> _readAttachmentHead(PlatformFile picked, int length) async {
-    const cap = 96 * 1024;
+  int get _attachmentCharBudget =>
+      contextCharBudget(ref.read(chatInferenceProvider).contextSize);
+
+  Future<List<int>> _readAttachmentHead(
+    PlatformFile picked,
+    int length,
+    int byteCap,
+  ) async {
+    final cap = byteCap;
     final path = picked.path;
     if (path != null) {
       final raf = await File(path).open();
@@ -858,8 +865,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (result.isEmpty || !mounted) return;
     final next = List<_TextAttachment>.from(_attachedFiles);
     var skipped = false;
+    final budget = _attachmentCharBudget;
+    var remaining = budget;
+    final byteCap = math.max(budget * 4, 1);
     for (final picked in result) {
-      if (next.length >= _maxTextAttachments) {
+      if (next.length >= _maxTextAttachments || remaining <= 0) {
         skipped = true;
         break;
       }
@@ -871,21 +881,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         }
         final bytes = await _readAttachmentHead(
           picked,
-          knownLength ?? 96 * 1024,
+          knownLength ?? byteCap,
+          byteCap,
         );
         if (bytes.contains(0)) {
           skipped = true;
           continue;
         }
         var text = utf8.decode(bytes, allowMalformed: true);
-        final hitCap = text.length > _maxAttachmentChars ||
+        final hitCap = text.length > remaining ||
             (knownLength != null && knownLength > bytes.length) ||
-            (knownLength == null && bytes.length >= 96 * 1024);
+            (knownLength == null && bytes.length >= byteCap);
         if (hitCap) {
-          text =
-              '${text.substring(0, math.min(text.length, _maxAttachmentChars))}'
-              '\n\n[truncated]';
+          text = clipToCharBudget(text, remaining);
         }
+        remaining -= text.length;
         if (text.trim().isEmpty) {
           skipped = true;
           continue;
