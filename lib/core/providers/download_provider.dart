@@ -86,8 +86,19 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
           if (update.status == TaskStatus.complete) {
             _markAsCompleted(update.task.taskId);
           } else if (update.status == TaskStatus.failed ||
-              update.status == TaskStatus.canceled) {
+              update.status == TaskStatus.notFound) {
             _markAsFailed(update.task.taskId, update.exception?.toString());
+          } else if (update.status == TaskStatus.canceled) {
+            // A user cancel already reset the card to none. A late event
+            // from the worker must not turn that into an error. An OS
+            // cancel while the card still says downloading is a failure.
+            final modelId = _modelIdForTask(update.task.taskId);
+            final current = state.where((m) => m.id == modelId);
+            if (current.isNotEmpty &&
+                current.first.downloadStatus == DownloadStatus.downloading) {
+              _markAsFailed(
+                  update.task.taskId, update.exception?.toString());
+            }
           }
         }
       });
@@ -196,6 +207,10 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     // Four parallel range requests. Hugging Face's CDN supports them, and
     // the 5–7 GB Smart / Pro files are the ones that feel the difference.
     // Parallel tasks cannot be paused; cancel still stops the download.
+    // Priority 0 is what background_downloader requires before it will run
+    // the transfer as an Android 14 user-initiated data job. Anything lower
+    // goes through WorkManager and is the path that crashes on Android 14.
+    await _ensureDownloadNotifications();
     final task = ParallelDownloadTask(
       url: url,
       filename: filename,
@@ -207,7 +222,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
       allowPause: false,
       taskId: model.id,
       displayName: model.name,
-      priority: 10,
+      priority: 0,
       requiresWiFi: await _downloadsRequireWifi(),
     );
 
@@ -492,6 +507,26 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     await box.put(id, completedModel.toJson());
   }
 
+  String _modelIdForTask(String taskId) {
+    return taskId.endsWith('_mmproj')
+        ? taskId.substring(0, taskId.length - '_mmproj'.length)
+        : taskId;
+  }
+
+  /// Android 13+ will not post the download's foreground notification
+  /// until this is granted. The transfer still runs if the user declines.
+  Future<void> _ensureDownloadNotifications() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final permissions = FileDownloader().permissions;
+      final status = await permissions.status(PermissionType.notifications);
+      if (status == PermissionStatus.granted) return;
+      await permissions.request(PermissionType.notifications);
+    } catch (e) {
+      print('Notification permission request failed: $e');
+    }
+  }
+
   /// Whether downloads should pause until Wi-Fi is available (Settings).
   Future<bool> _downloadsRequireWifi() async {
     final prefs = await SharedPreferences.getInstance();
@@ -511,6 +546,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
       retries: 3,
       allowPause: true,
       taskId: '${id}_mmproj',
+      priority: 0,
       requiresWiFi: await _downloadsRequireWifi(),
     );
     try {
@@ -529,9 +565,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
   Future<void> _markAsFailed(String id, [String? error]) async {
     // The mmproj task has no state entry of its own: strip the suffix so its
     // failure surfaces on the owning model's card instead of disappearing.
-    final modelId = id.endsWith('_mmproj')
-        ? id.substring(0, id.length - '_mmproj'.length)
-        : id;
+    final modelId = _modelIdForTask(id);
     print('Download failed for $modelId: ${error ?? 'unknown error'}');
     DownloadNotificationService.onDownloadError(modelId);
     final box = Hive.box('models');
