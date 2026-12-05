@@ -1,4 +1,4 @@
-// Run from server/: dart --disable-dart-dev test/nomad_code_server_test.dart
+// Run from server/: dart test/nomad_code_server_test.dart
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -6,6 +6,7 @@ import 'dart:io';
 const _apiKey = 'nomad-server-regression-test-key';
 const _origin = 'http://localhost:3210';
 const _timeout = Duration(seconds: 10);
+const _startupTimeout = Duration(minutes: 3);
 
 void _expect(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -27,9 +28,9 @@ Future<void> main() async {
     server = await Process.start(
       Platform.resolvedExecutable,
       [
-        // Run the VM directly without building or downloading native assets.
-        '--disable-dart-dev',
-        '--packages=${serverDirectory.uri.resolve('.dart_tool/package_config.json').toFilePath()}',
+        // `dart run` builds llamadart's native assets. The VM-only launch
+        // cannot, and the process exits before it binds a port.
+        'run',
         serverDirectory.uri.resolve('bin/nomad_code_server.dart').toFilePath(),
         '--host',
         '127.0.0.1',
@@ -48,8 +49,11 @@ Future<void> main() async {
         .listen((line) {
           log.writeln(line);
           const prefix = 'Nomad Code API listening at ';
-          if (line.startsWith(prefix) && !listening.isCompleted) {
-            listening.complete(Uri.parse(line.substring(prefix.length)));
+          final index = line.indexOf(prefix);
+          if (index >= 0 && !listening.isCompleted) {
+            listening.complete(
+              Uri.parse(line.substring(index + prefix.length).trim()),
+            );
           }
         });
     stderrSubscription = server.stderr
@@ -60,7 +64,7 @@ Future<void> main() async {
         listening.completeError(StateError('Server exited with code $code.'));
       }
     });
-    final base = await listening.future.timeout(_timeout);
+    final base = await listening.future.timeout(_startupTimeout);
 
     Future<({int status, String body, HttpHeaders headers})> request(
       String method,
@@ -286,6 +290,47 @@ Future<void> main() async {
         'Model is not available. Check GET /v1/models.',
       );
     }
+
+    await expectError(
+      'text content parts',
+      utf8.encode(
+        jsonEncode({
+          ...valid,
+          'messages': [
+            {
+              'role': 'user',
+              'content': [
+                {'type': 'text', 'text': 'Hello'},
+                {'type': 'text', 'text': 'again'},
+              ],
+            },
+          ],
+        }),
+      ),
+      404,
+      'Model is not available. Check GET /v1/models.',
+    );
+    await expectError(
+      'image content part',
+      utf8.encode(
+        jsonEncode({
+          ...valid,
+          'messages': [
+            {
+              'role': 'user',
+              'content': [
+                {
+                  'type': 'image_url',
+                  'image_url': {'url': 'http://example.invalid/a.png'},
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+      400,
+      'Invalid messages array.',
+    );
 
     // Multiple Origin values make HttpHeaders.value throw inside _handle,
     // independently of the JSON validation path.

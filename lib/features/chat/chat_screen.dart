@@ -212,6 +212,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Running summary of older conversation turns.
   String? _contextSummary;
 
+  /// How many leading messages [_contextSummary] already covers.
+  int _compactedCount = 0;
+
   final _streamingTextNotifier = ValueNotifier<String>('');
   int _generation = 0;
   StreamIterator<String>? _activeTokens;
@@ -236,6 +239,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _stopGeneration();
     _controller.clear();
     _contextSummary = null;
+    _compactedCount = 0;
     _streamingTextNotifier.value = '';
     _liveStatsLabel = '';
     _decodeClock = null;
@@ -290,8 +294,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ));
   }
 
-  /// Summarize older conversation turns to stay within the context window.
-  /// Called proactively before each message when context is > 70% full.
+  /// Summarize older conversation turns once they fill about 70% of the
+  /// window. The last two exchanges stay verbatim. Later passes only fold
+  /// in the turns that have since slid out of that window, so a phone does
+  /// not re-read the whole chat before every reply.
   Future<void> _compactContextIfNeeded(
     List<ChatMessage> messages,
     HFModel model,
@@ -300,32 +306,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final ctxSize = ref.read(chatInferenceProvider).contextSize;
     if (ctxSize <= 0) return;
 
-    // Only compact if we have enough messages and context is filling up
-    if (messages.length < 4) return;
+    const keepCount = 4; // last 2 user + 2 assistant messages
+    if (messages.length <= keepCount) return;
 
-    // Estimate tokens: chars / 3.5 (rough UTF-8 token ratio)
-    final totalChars = messages.fold<int>(0, (s, m) => s + m.text.length);
-    final estimatedTokens = (totalChars / 3.5).round();
-    final threshold = (ctxSize * 0.7).round();
+    final older = messages.sublist(0, messages.length - keepCount);
+    if (older.length <= _compactedCount) return;
 
-    if (estimatedTokens < threshold) return;
+    final fresh = _compactedCount == 0
+        ? older
+        : older.sublist(_compactedCount.clamp(0, older.length));
+    if (fresh.isEmpty) return;
 
-    // Keep last 2 exchanges, summarize everything older
-    final keepCount = 4; // last 2 user + 2 assistant messages
-    final older = messages.length > keepCount
-        ? messages.sublist(0, messages.length - keepCount)
-        : <ChatMessage>[];
+    if (_compactedCount == 0) {
+      final totalChars = messages.fold<int>(0, (s, m) => s + m.text.length);
+      final estimatedTokens = (totalChars / 3.5).round();
+      if (estimatedTokens < (ctxSize * 0.7).round()) return;
+    }
 
-    if (older.isEmpty) return;
-
-    final transcript = older
-        .map((m) => '${m.fromUser ? "User" : "Assistant"}: ${m.text}')
-        .join('\n');
+    final prior = _contextSummary?.trim();
+    final transcript = <String>[
+      if (prior != null && prior.isNotEmpty) 'Earlier summary: $prior',
+      ...fresh.map((m) => '${m.fromUser ? "User" : "Assistant"}: ${m.text}'),
+    ].join('\n');
+    const instruction = 'Summarize this conversation in 1-2 sentences. '
+        'Keep key facts, names, decisions, and user preferences.\n\n';
+    final room = contextCharBudget(ctxSize) - instruction.length;
+    final clipped = clipToCharBudget(transcript, room);
 
     final summaryStream = ref.read(chatInferenceProvider).streamChat(
           modelId: model.id,
-          prompt: 'Summarize this conversation in 1-2 sentences. '
-              'Keep key facts, names, decisions, and user preferences.\n\n$transcript',
+          prompt: '$instruction$clipped',
           localPath: model.localPath,
           systemPrompt: 'Output only the summary. No preamble or greeting.',
           maxTokens: 128,
@@ -347,7 +357,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         !summary.startsWith('Error:') &&
         _isCurrent(generation) &&
         !_shouldStop) {
-      setState(() => _contextSummary = summary);
+      setState(() {
+        _contextSummary = summary;
+        _compactedCount = older.length;
+      });
     }
   }
 
@@ -579,15 +592,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       // question, and every write uses this request's captured identity/data.
       await _saveConversation(conversationId, requestMessages, selectedModel);
       if (!_isCurrent(generation) || _shouldStop) return;
-      if (!PerformanceService.instance.isConstrained) {
-        await _compactContextIfNeeded(
-            historyMessages, selectedModel, generation);
-      }
+      await _compactContextIfNeeded(
+          historyMessages, selectedModel, generation);
       if (!_isCurrent(generation) || _shouldStop) return;
       final history = <Map<String, String>>[];
       final hasSummary = _contextSummary?.isNotEmpty ?? false;
       if (hasSummary) {
-        history.add({'role': 'assistant', 'content': _contextSummary!});
+        history.add({
+          'role': 'assistant',
+          'content': 'Earlier in this chat: ${_contextSummary!}',
+        });
       }
       final retained = hasSummary && historyMessages.length > 4
           ? historyMessages.sublist(historyMessages.length - 4)
@@ -651,7 +665,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!_isCurrent(generation)) return;
       setState(() => _isModelLoading = false);
 
-      if (voiceReply == null && !_shouldStop && looksTruncated(accumulated)) {
+      // A cut-off reply on a small phone used to start a second full
+      // generation. That second pass is what turned a full context into a
+      // ten-minute wait. Keep the text already on screen.
+      if (voiceReply == null &&
+          !_shouldStop &&
+          looksTruncated(accumulated) &&
+          !PerformanceService.instance.isConstrained) {
         buffer.clear();
         _streamingTextNotifier.value = accumulated;
 

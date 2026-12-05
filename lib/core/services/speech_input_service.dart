@@ -1,4 +1,5 @@
 import 'package:speech_to_text/speech_to_text.dart';
+import 'package:speech_to_text_platform_interface/speech_to_text_platform_interface.dart';
 
 typedef VoiceResultCallback = void Function(String text, bool isFinal);
 typedef VoiceErrorCallback = void Function(String code, bool permanent);
@@ -32,7 +33,7 @@ class SystemSpeechInput implements SpeechInput {
     // A denied request must not be cached forever: the user may grant access in
     // Settings and return to Retry without restarting the application.
     final operation = _initializing ??= _speech.initialize(
-      finalTimeout: const Duration(milliseconds: 1200),
+      finalTimeout: const Duration(milliseconds: 800),
     );
     try {
       return await operation;
@@ -56,6 +57,16 @@ class SystemSpeechInput implements SpeechInput {
     // after its first success. Bind them for every session, not to a dead screen.
     _speech.statusListener = onStatus;
     _speech.errorListener = (error) => onError(error.errorMsg, error.permanent);
+    // On-device recognition skips the Google round trip. Android falls back
+    // on its own when the locale has no offline model; iOS does not, so only
+    // request it where the platform says the locale is supported.
+    var onDevice = false;
+    try {
+      onDevice = await SpeechToTextPlatform.instance
+          .hasOnDeviceSupport(localeId: localeId);
+    } catch (_) {
+      onDevice = false;
+    }
     await _speech.listen(
       onResult: (result) =>
           onResult(result.recognizedWords, result.finalResult),
@@ -68,8 +79,8 @@ class SystemSpeechInput implements SpeechInput {
         cancelOnError: false,
         listenMode: ListenMode.dictation,
         listenFor: const Duration(seconds: 45),
-        pauseFor: const Duration(seconds: 3),
-        onDevice: false,
+        pauseFor: const Duration(seconds: 1),
+        onDevice: onDevice,
       ),
     );
   }

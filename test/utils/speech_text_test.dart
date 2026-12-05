@@ -58,7 +58,7 @@ void main() {
     final result =
         spoken('${List.filled(400, 'word').join(' ')}.', chunkSize: 31);
     expect(result.length, greaterThan(1));
-    expect(result.every((chunk) => chunk.length <= 361), isTrue);
+    expect(result.every((chunk) => chunk.length <= 121), isTrue);
     expect(result.join(' '), '${List.filled(400, 'word').join(' ')}.');
   });
 }

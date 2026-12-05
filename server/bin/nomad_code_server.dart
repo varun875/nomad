@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -38,6 +39,21 @@ Future<void> main(List<String> args) async {
   stdout.writeln(
       'Nomad Code API listening at http://${server.address.address}:${server.port}/v1');
   stdout.writeln('Models directory: ${modelDir.path}');
+  await stdout.flush();
+  final signals = <StreamSubscription<ProcessSignal>>[];
+  // sigterm is not supported on Windows; subscribing to it kills the process.
+  final signalsToWatch = Platform.isWindows
+      ? [ProcessSignal.sigint]
+      : [ProcessSignal.sigint, ProcessSignal.sigterm];
+  for (final signal in signalsToWatch) {
+    try {
+      signals.add(signal.watch().listen((_) {
+        server.close();
+      }));
+    } catch (error) {
+      stderr.writeln('Ignoring unsupported process signal: $error');
+    }
+  }
   await for (final request in server) {
     // Native model contexts can consume several gigabytes; process one
     // completion at a time so clients cannot accidentally OOM the host.
@@ -58,6 +74,10 @@ Future<void> main(List<String> args) async {
       }
     }
   }
+  for (final subscription in signals) {
+    await subscription.cancel();
+  }
+  await _releaseResident();
 }
 
 Map<String, String> _parseArgs(List<String> args) {
@@ -188,9 +208,10 @@ Future<void> _chatCompletion(HttpRequest request, Directory modelDir) async {
     for (final raw in rawMessages) {
       final message = raw as Map<String, dynamic>;
       final role = LlamaChatRole.values.byName(message['role'] as String);
-      final content = message['content'];
-      if (content is! String) throw const FormatException('Only text message content is supported currently.');
-      messages.add(LlamaChatMessage.fromText(role: role, text: content));
+      messages.add(LlamaChatMessage.fromText(
+        role: role,
+        text: _textContent(message['content']),
+      ));
     }
   } catch (error) {
     // Log the detail server-side; do not return parser internals to clients.
@@ -240,13 +261,9 @@ Future<void> _chatCompletion(HttpRequest request, Directory modelDir) async {
     return;
   }
 
-  final engine = LlamaEngine(LlamaBackend());
   var responseStarted = false;
   try {
-    await engine.setModel(
-      LlamaModel(ModelSource.path(model.path)),
-      params: const ModelParams(contextSize: 4096),
-    );
+    final engine = await _engineFor(model);
     final id = 'chatcmpl-${DateTime.now().millisecondsSinceEpoch}';
     final created = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if (stream) {
@@ -273,9 +290,76 @@ Future<void> _chatCompletion(HttpRequest request, Directory modelDir) async {
     if (!responseStarted) {
       await _error(request.response, HttpStatus.internalServerError, 'Inference failed.');
     }
-  } finally {
-    await engine.dispose();
   }
+}
+
+/// Same steps the desktop app uses. Phones pick a smaller window; this server
+/// only runs where that memory is available.
+int _desktopContextSize(int fileSizeMB) {
+  if (fileSizeMB < 300) return 4096;
+  if (fileSizeMB < 1000) return 6144;
+  return 8192;
+}
+
+LlamaEngine? _residentEngine;
+String? _residentModelId;
+
+Future<void> _releaseResident() async {
+  final engine = _residentEngine;
+  _residentEngine = null;
+  _residentModelId = null;
+  if (engine == null) return;
+  try {
+    await engine.dispose();
+  } catch (error) {
+    stderr.writeln('Failed to release the loaded model: $error');
+  }
+}
+
+Future<LlamaEngine> _engineFor(_AvailableModel model) async {
+  final resident = _residentEngine;
+  if (resident != null && _residentModelId == model.id) return resident;
+  // Drop the previous model before the next load. Two large GGUFs must not
+  // be resident at the same time.
+  await _releaseResident();
+  final engine = LlamaEngine(LlamaBackend());
+  try {
+    final bytes = await File(model.path).length();
+    final contextSize = _desktopContextSize(bytes ~/ (1024 * 1024));
+    await engine.setModel(
+      LlamaModel(ModelSource.path(model.path)),
+      params: ModelParams(contextSize: contextSize),
+    );
+    _residentEngine = engine;
+    _residentModelId = model.id;
+    stdout.writeln('Loaded ${model.id} with context $contextSize.');
+    return engine;
+  } catch (_) {
+    try {
+      await engine.dispose();
+    } catch (_) {}
+    rethrow;
+  }
+}
+
+/// A string, or a list of `{type: text, text: ...}` parts. Images and tools
+/// are rejected so a client does not silently drop them.
+String _textContent(Object? content) {
+  if (content is String) return content;
+  if (content is! List || content.isEmpty) {
+    throw const FormatException('Only text message content is supported currently.');
+  }
+  final parts = <String>[];
+  for (final raw in content) {
+    if (raw is! Map) {
+      throw const FormatException('Only text message content is supported currently.');
+    }
+    if (raw['type'] != 'text' || raw['text'] is! String) {
+      throw const FormatException('Only text message content is supported currently.');
+    }
+    parts.add(raw['text'] as String);
+  }
+  return parts.join('\n');
 }
 
 Future<void> _error(HttpResponse response, int status, String message) async {

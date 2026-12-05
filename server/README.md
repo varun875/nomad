@@ -37,4 +37,4 @@ Browser clients are blocked by default because no CORS headers are sent. To allo
 
 Configure OpenCode with the server URL `http://127.0.0.1:8787/v1` and one of the model IDs returned by `GET /v1/models`. Use `NOMAD_API_KEY` as the provider API key.
 
-The first implementation supports text messages, temperature, max tokens, stop strings, and streaming. It loads a model for each completion and disposes it afterward. Requests are serialized to keep memory use predictable.
+Requests are serialized so only one completion runs at a time. The server keeps that model loaded and reuses it until the requested model changes or the process exits. Context follows the desktop app: 4096 below 300 MB, 6144 below 1000 MB, and 8192 otherwise. Message content can be a string or a list of text parts. Tools and images are not accepted.

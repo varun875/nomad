@@ -360,9 +360,16 @@ class InferenceService {
         // rounds) inside the safe profile on <= 4 GB phones.
         ctx = 1536;
       } else if (ram <= 8) {
-        // 2500 keeps history (~1375 tokens) while saving ~150MB KV vs 3072
-        // on 6GB mid-range phones (e.g. Steady 2.2GB on Dimensity 6300).
-        ctx = fileSizeMB < 1000 ? 4096 : 2500;
+        // Lite stays at 4096. Steady-sized files (~1 GB) use 3072 on 6–8 GB
+        // phones such as the Dimensity 6300 M06: one step up from 2500, and
+        // about 150 MB less KV than 4096. Smart and Pro stay at 2500.
+        if (fileSizeMB < 1000) {
+          ctx = 4096;
+        } else if (fileSizeMB < 2000) {
+          ctx = 3072;
+        } else {
+          ctx = 2500;
+        }
       } else {
         // High-end mobile devices (12GB+ RAM): 4096 context for all models
         ctx = 4096;
@@ -712,7 +719,28 @@ class InferenceService {
         text: effectiveSystem,
       ));
 
-      final maxHistoryChars = (contextSize * 3.5 * 0.55).round();
+      // Include tool definition chars so the budget doesn't under-count
+      // agentic prompts.
+      final toolChars = tools?.fold<int>(
+              0, (s, t) => s + t.name.length + t.description.length + 16) ??
+          0;
+      // Leave room for a real reply. The old budget was a flat 55% of the
+      // window for history alone, so the system prompt, tools, and the new
+      // question could fill a phone's context. The engine then spent minutes
+      // evaluating a prompt that had almost no tokens left to write.
+      const charsPerToken = 3.5;
+      const safetyTokens = 128;
+      final outputReserve = _isMobile ? 256 : 512;
+      final fixedTokens =
+          ((effectiveSystem.length + prompt.length + toolChars) / charsPerToken)
+              .ceil();
+      final historyTokenBudget =
+          contextSize - fixedTokens - outputReserve - safetyTokens;
+      if (historyTokenBudget < 32) {
+        yield "Error: This chat filled the model's memory, so it can't write a reply. Start a new chat.";
+        return;
+      }
+      final maxHistoryChars = (historyTokenBudget * charsPerToken).floor();
       final retainedHistory = trimHistoryForContext(history, maxHistoryChars);
       int historyChars = 0;
       for (final turn in retainedHistory) {
@@ -746,22 +774,20 @@ class InferenceService {
         ));
       }
 
-      // Include tool definition chars so estimate doesn't under-count agentic prompts.
-      final toolChars = tools?.fold<int>(
-              0, (s, t) => s + t.name.length + t.description.length + 16) ??
-          0;
       final totalPromptChars =
           effectiveSystem.length + historyChars + prompt.length + toolChars;
-      final estimatedPromptTokens = (totalPromptChars / 3.5).round();
-      // Don't starve output to 64 when prompt already fills context - that
-      // produces 64-token truncated junk that looksTruncated re-triggers.
-      // Clamp but log so the caller can see context pressure in logcat.
-      final rawAvailable = contextSize - estimatedPromptTokens - 128;
+      final estimatedPromptTokens = (totalPromptChars / charsPerToken).round();
+      final rawAvailable = contextSize - estimatedPromptTokens - safetyTokens;
       if (rawAvailable < 64) {
         Log.d('Inference',
-            'Context pressure: ctx=$contextSize prompt~$estimatedPromptTokens -> available clamped to 64 (history may be truncated)');
+            'Context full: ctx=$contextSize prompt~$estimatedPromptTokens');
+        yield "Error: This chat filled the model's memory, so it can't write a reply. Start a new chat.";
+        return;
       }
-      final availableOutputTokens = rawAvailable.clamp(64, maxTokens);
+      // A phone decoding 4096 tokens is a multi-minute reply. Cap it so a
+      // rambling answer cannot sit there for ten minutes.
+      final replyCap = _isMobile && maxTokens > 768 ? 768 : maxTokens;
+      final availableOutputTokens = rawAvailable.clamp(64, replyCap);
 
       const stopSequences = [
         "<|im_end|>",
@@ -783,7 +809,12 @@ class InferenceService {
         streamBatchByteThreshold: lowEnd ? 512 : (constrained ? 384 : 256),
         reusePromptPrefix: true,
         penalty: 1.0,
-        thinkingBudget: thinkingBudget,
+        // Phone models (Qwen, LFM) think by default. Those tokens are not
+        // shown, so a later turn looks frozen and can use up the last of
+        // the window before any answer appears. Spoken replies already
+        // pass a zero budget; typed phone replies do the same.
+        thinkingBudget: thinkingBudget ??
+            (_isMobile ? const ThinkingBudget(maxTokens: 0) : null),
       );
 
       final stopwatch = Stopwatch()..start();
@@ -801,6 +832,17 @@ class InferenceService {
       int consecutiveFailures = 0;
 
       for (int round = 0; round < maxToolRounds; round++) {
+        if (round > 0) {
+          final followUpChars = messages.fold<int>(
+            0,
+            (sum, message) => sum + message.content.length,
+          );
+          if ((followUpChars / charsPerToken) >
+              contextSize - safetyTokens - 64) {
+            yield "\n\n(Stopped: this chat filled the model's memory.)";
+            break;
+          }
+        }
         final stream = _engine!.create(
           messages,
           params: baseParams,

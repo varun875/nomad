@@ -20,6 +20,11 @@ final downloadProvider =
 class DownloadNotifier extends StateNotifier<List<HFModel>> {
   StreamSubscription? _downloadSubscription;
 
+  /// Recent (time, combined bytes) samples per model. The plugin reports
+  /// speed from whatever burst just landed, which swings wildly when four
+  /// chunks report together. A few seconds of real bytes stays readable.
+  final Map<String, List<(int, int)>> _speedWindow = {};
+
   DownloadNotifier() : super([]) {
     _loadInstalledModels();
     _setupDownloader();
@@ -73,8 +78,16 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
         }
       } catch (_) {}
       
+      // Chunks inherit priority 0, so Android treats them as expedited work
+      // and the plugin kills them after 2 minutes unless they are in the
+      // foreground. A multi-GB model cannot finish a chunk in that window
+      // once the link drops off its peak, and the card stays on the last
+      // percent. Anything over 1 MB with a running notification stays up.
       final configured = await FileDownloader().configure(
-        globalConfig: [('requestTimeout', const Duration(hours: 2))],
+        globalConfig: [
+          ('requestTimeout', const Duration(hours: 2)),
+          (Config.runInForegroundIfFileLargerThan, 1),
+        ],
       );
       print('Downloader configured: $configured');
       _downloadSubscription = FileDownloader().updates.listen((update) {
@@ -206,10 +219,11 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     // so anonymous CloudFront is fastest - no token throttle or extra hop.
     // Four parallel range requests. Hugging Face's CDN supports them, and
     // the 5–7 GB Smart / Pro files are the ones that feel the difference.
-    // Parallel tasks cannot be paused; cancel still stops the download.
-    // Priority 0 is what background_downloader requires before it will run
-    // the transfer as an Android 14 user-initiated data job. Anything lower
-    // goes through WorkManager and is the path that crashes on Android 14.
+    // Priority stays at the normal level. Priority 0 makes each chunk an
+    // expedited job, and those are killed after 2 minutes, which is what
+    // left the card sitting on the last percent. The foreground config
+    // above keeps a large chunk alive, and allowPause lets a timeout
+    // resume from the bytes already on disk instead of failing the file.
     await _ensureDownloadNotifications();
     final task = ParallelDownloadTask(
       url: url,
@@ -217,12 +231,12 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
       directory: sharedDesktopModels ? 'Nomad/models' : 'models',
       baseDirectory: BaseDirectory.applicationDocuments,
       updates: Updates.statusAndProgress,
-      retries: 3,
+      retries: 6,
       chunks: 4,
-      allowPause: false,
+      allowPause: true,
       taskId: model.id,
       displayName: model.name,
-      priority: 0,
+      priority: 5,
       requiresWiFi: await _downloadsRequireWifi(),
     );
 
@@ -291,11 +305,16 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
         final combinedProgress =
             totalBytes == 0 ? 0.0 : downloadedBytes / totalBytes;
         final newPercent = (combinedProgress * 100).round();
+        final shownSpeed = _windowedSpeed(
+          modelId,
+          downloadedBytes,
+          speed >= 0 ? speed : (m.downloadSpeed ?? 0),
+        );
 
         DownloadNotificationService.onProgressUpdate(
           modelId,
           combinedProgress,
-          speed >= 0 ? speed : (m.downloadSpeed ?? 0),
+          shownSpeed,
           downloadedBytes,
           totalBytes,
         );
@@ -303,7 +322,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
         final updated = m.copyWith(
           downloadStatus: DownloadStatus.downloading,
           progress: newPercent,
-          downloadSpeed: speed >= 0 ? speed : (m.downloadSpeed ?? 0),
+          downloadSpeed: shownSpeed,
           downloadedBytes: downloadedBytes,
           totalBytes: totalBytes,
         );
@@ -492,6 +511,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
       modelPath = '${modelsDir.path}/${id.replaceAll('/', '_')}.gguf';
     }
 
+    _speedWindow.remove(id);
     DownloadNotificationService.onDownloadComplete(id);
 
     final completedModel = model.copyWith(
@@ -505,6 +525,24 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
 
     final box = Hive.box('models');
     await box.put(id, completedModel.toJson());
+  }
+
+  /// Average throughput over the last few seconds of byte samples.
+  double _windowedSpeed(String modelId, int downloadedBytes, double fallback) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final samples = _speedWindow.putIfAbsent(modelId, () => []);
+    if (samples.isNotEmpty && downloadedBytes < samples.last.$2) {
+      samples.clear();
+    }
+    samples.add((now, downloadedBytes));
+    while (samples.length > 2 && now - samples.first.$1 > 3000) {
+      samples.removeAt(0);
+    }
+    if (samples.length < 2) return fallback;
+    final dt = now - samples.first.$1;
+    final delta = downloadedBytes - samples.first.$2;
+    if (dt < 700 || delta <= 0) return fallback;
+    return delta / dt / 1000.0;
   }
 
   String _modelIdForTask(String taskId) {
@@ -543,10 +581,10 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
       baseDirectory: BaseDirectory.applicationDocuments,
       // The projector is a full download (up to ~200 MB): show its progress.
       updates: Updates.statusAndProgress,
-      retries: 3,
+      retries: 6,
       allowPause: true,
       taskId: '${id}_mmproj',
-      priority: 0,
+      priority: 5,
       requiresWiFi: await _downloadsRequireWifi(),
     );
     try {
@@ -566,6 +604,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     // The mmproj task has no state entry of its own: strip the suffix so its
     // failure surfaces on the owning model's card instead of disappearing.
     final modelId = _modelIdForTask(id);
+    _speedWindow.remove(modelId);
     print('Download failed for $modelId: ${error ?? 'unknown error'}');
     DownloadNotificationService.onDownloadError(modelId);
     final box = Hive.box('models');
@@ -653,6 +692,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
 
   /// Cancel a downloading model
   Future<void> cancelDownload(String id) async {
+    _speedWindow.remove(id);
     DownloadNotificationService.onDownloadCancelled(id);
     // Cancel the download tasks (model file and vision projector)
     await FileDownloader().cancelTaskWithId(id);

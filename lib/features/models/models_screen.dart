@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -372,7 +374,7 @@ class _StorageCard extends StatelessWidget {
   }
 }
 
-class _ModelCard extends StatelessWidget {
+class _ModelCard extends StatefulWidget {
   final HFModel model;
   final VoidCallback onPrimaryTap;
   final bool isDownloadingHere;
@@ -382,6 +384,82 @@ class _ModelCard extends StatelessWidget {
     required this.onPrimaryTap,
     required this.isDownloadingHere,
   });
+
+  @override
+  State<_ModelCard> createState() => _ModelCardState();
+}
+
+class _ModelCardState extends State<_ModelCard> {
+  HFModel get model => widget.model;
+
+  /// Plugin progress arrives in steps of about 2%. Hold the last real byte
+  /// count and walk the ring forward at the smoothed speed so it does not
+  /// sit still and then jump.
+  Timer? _ticker;
+  int _anchorBytes = 0;
+  DateTime _anchorAt = DateTime.fromMillisecondsSinceEpoch(0);
+  double _speed = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _capture();
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(_ModelCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.model.downloadedBytes ?? 0;
+    if (next != (oldWidget.model.downloadedBytes ?? 0) ||
+        widget.model.downloadStatus != oldWidget.model.downloadStatus) {
+      _capture();
+    }
+    _syncTicker();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  void _capture() {
+    _anchorBytes = widget.model.downloadedBytes ?? 0;
+    _anchorAt = DateTime.now();
+    _speed = widget.model.downloadSpeed ?? 0;
+  }
+
+  void _syncTicker() {
+    final downloading =
+        widget.model.downloadStatus == DownloadStatus.downloading;
+    if (downloading && _ticker == null) {
+      _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!downloading) {
+      _ticker?.cancel();
+      _ticker = null;
+    }
+  }
+
+  /// Bytes to show right now: the last real sample, plus up to 1.5s of
+  /// progress at the current speed. The next real sample snaps this back.
+  int get _shownBytes {
+    final total = _totalBytes;
+    final elapsed =
+        DateTime.now().difference(_anchorAt).inMilliseconds / 1000.0;
+    final extra = (_speed * 1000000 * elapsed.clamp(0.0, 1.5)).round();
+    final bytes = _anchorBytes + (extra > 0 ? extra : 0);
+    if (total <= 0) return bytes;
+    return bytes.clamp(0, total);
+  }
+
+  double get _shownFraction {
+    final total = _totalBytes;
+    if (total <= 0) return 0;
+    return _shownBytes / total;
+  }
 
   String _formatSize(int sizeMB) {
     if (sizeMB >= 1024) return '${(sizeMB / 1024).toStringAsFixed(1)} GB';
@@ -414,17 +492,15 @@ class _ModelCard extends StatelessWidget {
   }
 
   String _formatDownloadedSize() {
-    final downloadedBytes =
-        model.downloadedBytes ?? (_totalBytes * model.progress / 100).round();
-    return '${_formatBytes(downloadedBytes)} / ${_formatBytes(_totalBytes)}';
+    return '${_formatBytes(_shownBytes)} / ${_formatBytes(_totalBytes)}';
   }
 
   /// Build the one-liner under the progress ring:
   /// "42% · 12.3 MB/s · 1.2 / 3.1 GB · ~3 min left"
   String _formatProgressLine() {
-    final parts = <String>['${model.progress}%'];
-    final speed = model.downloadSpeed;
-    if (speed != null && speed > 0) {
+    final parts = <String>['${(_shownFraction * 100).floor()}%'];
+    final speed = _speed;
+    if (speed > 0) {
       parts.add('${speed.toStringAsFixed(1)} MB/s');
     }
     parts.add(_formatDownloadedSize());
@@ -435,11 +511,9 @@ class _ModelCard extends StatelessWidget {
 
   /// Estimated time remaining, or null when speed is unknown / zero.
   String? _formatEta() {
-    final speed = model.downloadSpeed; // MB/s
-    if (speed == null || speed <= 0 || model.progress <= 0) return null;
-    final downloadedBytes =
-        model.downloadedBytes ?? (_totalBytes * model.progress / 100);
-    final remainingMB = (_totalBytes - downloadedBytes) / (1024 * 1024);
+    final speed = _speed; // MB/s
+    if (speed <= 0 || _shownBytes <= 0) return null;
+    final remainingMB = (_totalBytes - _shownBytes) / (1024 * 1024);
     final secondsLeft = (remainingMB / speed).round();
     if (secondsLeft <= 0) return null;
     if (secondsLeft < 60) return '~${secondsLeft}s left';
@@ -502,7 +576,7 @@ class _ModelCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               BouncyTap(
-                onTap: onPrimaryTap,
+                onTap: widget.onPrimaryTap,
                 scaleDown: 0.86,
                 child: SizedBox(
                   width: 44,
@@ -516,9 +590,7 @@ class _ModelCard extends StatelessWidget {
                             width: 44,
                             height: 44,
                             child: CircularProgressIndicator(
-                              value: model.progress > 0
-                                  ? model.progress / 100
-                                  : null,
+                              value: _shownFraction > 0 ? _shownFraction : null,
                               strokeWidth: 2.5,
                               backgroundColor:
                                   nomad.textPrimary.withValues(alpha: 0.08),

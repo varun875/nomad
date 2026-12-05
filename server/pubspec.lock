@@ -93,10 +93,10 @@ packages:
     dependency: "direct main"
     description:
       name: llamadart
-      sha256: "7a30e8fcc8ee06a5b1744af1fc59ce6dade4381c63cc186f3f3814f7300ace13"
+      sha256: ae12073c8f183a70a9fe4b52663f3cdc7976b71977554014ba393d1fd00ac70b
       url: "https://pub.dev"
     source: hosted
-    version: "0.19.4"
+    version: "0.24.0"
   logging:
     dependency: transitive
     description:

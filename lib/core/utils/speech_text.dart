@@ -79,11 +79,22 @@ class SpeechTextBuffer {
       int split;
       if (boundary != null) {
         split = boundary.end;
-      } else if (_sentence.length > 360) {
-        split = _sentence.lastIndexOf(' ', 360);
-        if (split < 1) split = 360;
       } else {
-        return;
+        RegExpMatch? early;
+        for (final match in RegExp(r'[,;:](?=\s)').allMatches(_sentence)) {
+          if (match.start >= 40) {
+            early = match;
+            break;
+          }
+        }
+        if (early != null) {
+          split = early.end;
+        } else if (_sentence.length > 120) {
+          split = _sentence.lastIndexOf(' ', 120);
+          if (split < 1) split = 120;
+        } else {
+          return;
+        }
       }
       _emit(_sentence.substring(0, split));
       _sentence = _sentence.substring(split).trimLeft();

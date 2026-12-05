@@ -94,7 +94,7 @@ void main() {
       (tester) async {
     await voice.start();
     voice.input.current.result('set a timer for ten', false);
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 1100));
     expect(voice.input.stops, 1);
     expect(voice.requests, isEmpty);
     voice.input.current.result('set a timer for ten minutes', true);
