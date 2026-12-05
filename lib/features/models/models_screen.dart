@@ -56,7 +56,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   }
 
   Future<void> _loadModels() async {
-    final models = await ModelService.getAvailableModels();
+    final models = await ModelService.getRecommendedModels();
     if (mounted) {
       setState(() {
         _availableModels = models;
