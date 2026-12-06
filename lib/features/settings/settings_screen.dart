@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/cupertino.dart';
@@ -11,6 +13,7 @@ import '../../core/theme/nomad_theme.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../core/widgets/nomad_animations.dart';
 import '../../core/services/inference_service.dart';
+import '../../core/services/desktop_gpu_service.dart';
 import '../../core/services/search_service.dart';
 import '../../core/services/searxng_search_provider.dart';
 import '../../core/widgets/rich_message_renderer.dart';
@@ -31,6 +34,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _tinyfishSet = false;
   bool _searxngSet = false;
   bool _braveSet = false;
+  DesktopGpuBackendSetting _gpuSetting = DesktopGpuBackendSetting.auto;
+  bool _nvidiaGpu = false;
+  bool _cudaInstalled = false;
+  int? _cudaSidecarBytes;
+  bool _cudaDownloading = false;
+  double _cudaDownloadProgress = 0;
+  String? _lastBackendName;
 
   @override
   void initState() {
@@ -54,6 +64,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _tinyfishSet = tinyfishSet;
         _searxngSet = searxngSet;
         _braveSet = braveSet;
+        _lastBackendName = InferenceService().lastResolvedBackendName;
+      });
+    }
+    if (Platform.isWindows) {
+      await _loadDesktopGpuState(prefs);
+    }
+  }
+
+  Future<void> _loadDesktopGpuState(SharedPreferences prefs) async {
+    final setting = DesktopGpuService.readSetting(prefs);
+    final nvidia = await DesktopGpuService.detectNvidiaGpu();
+    final installed = DesktopGpuService.cudaModuleInstalled();
+    final size =
+        installed ? null : await DesktopGpuService.cudaSidecarSizeBytes();
+    if (mounted) {
+      setState(() {
+        _gpuSetting = setting;
+        _nvidiaGpu = nvidia;
+        _cudaInstalled = installed;
+        _cudaSidecarBytes = size;
       });
     }
   }
@@ -372,6 +402,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     showChevron: true,
                     onTap: _editBraveKey,
                   ),
+                  if (Platform.isWindows) ...[
+                    const SizedBox(height: 28),
+                    const _SectionLabel(label: 'Desktop GPU'),
+                    const SizedBox(height: 10),
+                    _StickerTile(
+                      title: 'GPU Backend',
+                      subtitle: _gpuBackendSubtitle,
+                      icon: Icons.memory_rounded,
+                      showChevron: true,
+                      onTap: _chooseGpuBackend,
+                    ),
+                    if (_nvidiaGpu && !_cudaInstalled) ...[
+                      const SizedBox(height: 16),
+                      _StickerTile(
+                        title: 'Enable CUDA',
+                        subtitle: _cudaDownloading
+                            ? 'Downloading ${(_cudaDownloadProgress * 100).round()}%'
+                            : _cudaSidecarBytes != null
+                                ? '${(_cudaSidecarBytes! / (1024 * 1024)).round()} MB download · faster decode on NVIDIA'
+                                : 'NVIDIA CUDA runtime · faster decode',
+                        icon: Icons.bolt_rounded,
+                        onTap: _cudaDownloading
+                            ? null
+                            : () {
+                                _downloadCuda();
+                              },
+                      ),
+                    ],
+                  ],
                   const SizedBox(height: 28),
                   const _SectionLabel(label: 'Data'),
                   const SizedBox(height: 10),
@@ -454,6 +513,80 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  String get _gpuBackendSubtitle {
+    const last = _lastBackendName == null ? '' : ' · last: \$_lastBackendName';
+    switch (_gpuSetting) {
+      case DesktopGpuBackendSetting.cuda:
+        return _cudaInstalled
+            ? 'CUDA\$last · reload the model to apply'
+            : 'CUDA selected · sidecar missing';
+      case DesktopGpuBackendSetting.vulkan:
+        return 'Vulkan\$last';
+      case DesktopGpuBackendSetting.auto:
+        return 'Auto (Vulkan default)\$last';
+    }
+  }
+
+  Future<void> _chooseGpuBackend() async {
+    final setting = await showDialog<DesktopGpuBackendSetting>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('GPU backend'),
+        children: [
+          for (final option in DesktopGpuBackendSetting.values)
+            RadioListTile<DesktopGpuBackendSetting>(
+              value: option,
+              groupValue: _gpuSetting,
+              title: Text(switch (option) {
+                DesktopGpuBackendSetting.auto => 'Auto (Vulkan default)',
+                DesktopGpuBackendSetting.vulkan => 'Vulkan',
+                DesktopGpuBackendSetting.cuda => _cudaInstalled
+                    ? 'CUDA (NVIDIA)'
+                    : 'CUDA (sidecar not installed)',
+              }),
+              onChanged:
+                  option == DesktopGpuBackendSetting.cuda && !_cudaInstalled
+                      ? null
+                      : (value) => Navigator.pop(dialogContext, value),
+            ),
+        ],
+      ),
+    );
+    if (setting == null || setting == _gpuSetting) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(DesktopGpuService.prefKey, setting.name);
+    if (mounted) {
+      setState(() => _gpuSetting = setting);
+    }
+  }
+
+  Future<void> _downloadCuda() async {
+    setState(() {
+      _cudaDownloading = true;
+      _cudaDownloadProgress = 0;
+    });
+    try {
+      await DesktopGpuService.downloadCudaSidecar(
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() => _cudaDownloadProgress = progress);
+          }
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _cudaInstalled = true;
+        _cudaDownloading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _cudaDownloading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('CUDA download failed: \$error')),
+      );
+    }
   }
 }
 
