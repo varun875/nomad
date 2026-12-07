@@ -7,8 +7,8 @@ import '../utils/live_transcript.dart';
 import '../utils/speech_text.dart';
 import 'assistant_platform_service.dart';
 import 'audio_capture_service.dart';
-import 'lfm3_tts_service.dart';
 import 'speech_input_service.dart';
+import 'tts_service.dart';
 
 enum VoicePhase {
   idle,
@@ -45,7 +45,7 @@ typedef VoiceRequestHandler = Future<void> Function(
 final voiceSessionProvider = Provider<VoiceSessionController>((ref) {
   final controller = VoiceSessionController(
     input: SystemSpeechInput(),
-    output: SmartSpeechOutput(),
+    output: TtsService(),
     platform: ref.watch(assistantPlatformProvider),
     capture: DeviceAudioCapture(),
   );
