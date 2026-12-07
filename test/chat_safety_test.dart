@@ -158,8 +158,6 @@ void main() {
     messenger.setMockMethodCallHandler(
         const MethodChannel('com.varun.nomad/storage'), (_) async => null);
     messenger.setMockMethodCallHandler(
-        const MethodChannel('home_widget/updates'), (_) async => null);
-    messenger.setMockMethodCallHandler(
         const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
         (_) async => null);
   });

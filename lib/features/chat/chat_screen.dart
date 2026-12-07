@@ -1618,6 +1618,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                         onDismiss: _exitCreationMode,
                                         creationType: _creationType),
                                   ),
+                                if (context.isDesktop &&
+                                    ref
+                                        .watch(chatMessagesProvider)
+                                        .isEmpty &&
+                                    !_isModelLoading)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: _buildSuggestionChips(context),
+                                  ),
                                 if (_isLiveMode)
                                   VoiceStatusPanel(
                                     session: _voice,
@@ -2048,6 +2057,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ),
                     ),
                   ),
+                if (!(context.isDesktop && ref.watch(sidebarOpenProvider)))
                 Positioned(
                   left: contentInset,
                   top: headerTop,
@@ -2105,8 +2115,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         .where((m) => m.id != selectedModel?.id)
                         .toList();
 
+                    final menuVisible = !(context.isDesktop &&
+                        ref.watch(sidebarOpenProvider));
                     return Positioned(
-                      left: contentInset + 56,
+                      left: contentInset + (menuVisible ? 56 : 0),
                       right: contentInset + 56,
                       top: headerTop,
                       child: Column(
@@ -2185,6 +2197,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  Widget _buildSuggestionChips(BuildContext context, {List<String>? suggestions}) {
+    final nomad = Theme.of(context).extension<NomadColorsExtension>()!;
+    final textTheme = Theme.of(context).textTheme;
+    final items = suggestions ?? _suggestions;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      children: [
+        for (final s in items)
+          BouncyTap(
+            onTap: () {
+              _controller.text = s;
+              setState(() => _hasText = true);
+              _sendMessage();
+            },
+            scaleDown: 0.95,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                color: nomad.surface.withValues(alpha: 0.8),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: nomad.border,
+                  width: 1,
+                ),
+              ),
+              child: Text(
+                s,
+                style: textTheme.bodySmall?.copyWith(
+                  color: nomad.textPrimary,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _buildEmptyState(BuildContext context) {
     final nomad = Theme.of(context).extension<NomadColorsExtension>()!;
     final textTheme = Theme.of(context).textTheme;
@@ -2192,8 +2247,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final greeting = hour < 12
         ? 'Good morning'
         : (hour < 17 ? 'Good afternoon' : 'Good evening');
-
-    final suggestions = _suggestions;
 
     if (_isModelLoading) {
       return Center(
@@ -2227,43 +2280,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   color: nomad.textPrimary,
                 ),
               ),
-              const SizedBox(height: 32),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: suggestions.map((s) {
-                  return BouncyTap(
-                    onTap: () {
-                      _controller.text = s;
-                      setState(() => _hasText = true);
-                      _sendMessage();
-                    },
-                    scaleDown: 0.95,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: nomad.surface.withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: nomad.border,
-                          width: 1,
-                        ),
-                      ),
-                      child: Text(
-                        s,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: nomad.textPrimary,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
+              if (!context.isDesktop) ...[
+                const SizedBox(height: 32),
+                _buildSuggestionChips(context),
+              ],
             ],
           ),
         ),

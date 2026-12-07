@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider/path_provider.dart'
     show getApplicationDocumentsDirectory;
-import 'package:home_widget/home_widget.dart';
 import '../../core/providers/download_provider.dart';
 import '../../core/theme/nomad_theme.dart';
 import '../../core/widgets/nomad_widgets.dart';
@@ -283,25 +282,6 @@ class _CreationsScreenState extends ConsumerState<CreationsScreen> {
             CupertinoActionSheetAction(
               onPressed: () {
                 Navigator.pop(ctx);
-                _pinToHome(creation);
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(CupertinoIcons.pin,
-                      color: CupertinoColors.activeBlue, size: 20),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Pin to Home Screen',
-                    style: textTheme.bodyLarge
-                        ?.copyWith(color: CupertinoColors.activeBlue),
-                  ),
-                ],
-              ),
-            ),
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.pop(ctx);
                 _exportCreationAsHtml(creation);
               },
               child: Row(
@@ -363,21 +343,6 @@ class _CreationsScreenState extends ConsumerState<CreationsScreen> {
             borderRadius: BorderRadius.circular(NomadRadii.menu)),
         items: [
           PopupMenuItem<String>(
-            value: 'pin',
-            child: Row(
-              children: [
-                const Icon(Icons.pin_drop_outlined,
-                    color: CupertinoColors.activeBlue, size: 22),
-                const SizedBox(width: 12),
-                Text(
-                  'Pin to Home Screen',
-                  style: textTheme.bodyLarge
-                      ?.copyWith(color: CupertinoColors.activeBlue),
-                ),
-              ],
-            ),
-          ),
-          PopupMenuItem<String>(
             value: 'export',
             child: Row(
               children: [
@@ -412,69 +377,9 @@ class _CreationsScreenState extends ConsumerState<CreationsScreen> {
           _showCreationDeleteConfirm(context, creation);
         } else if (value == 'export') {
           _exportCreationAsHtml(creation);
-        } else if (value == 'pin') {
-          _pinToHome(creation);
         }
       });
     }
-  }
-
-  Future<void> _pinToHome(Creation creation) async {
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      final htmlFile = File('${dir.path}/widget_creation_${creation.id}.html');
-      await htmlFile.writeAsString(creation.html);
-
-      final h = _hashString(creation.id);
-      final c =
-          _CreationStickerCard.palette[h % _CreationStickerCard.palette.length];
-      final colorHex =
-          '#${(c.toARGB32() & 0x00FFFFFF).toRadixString(16).padLeft(6, '0')}';
-
-      await HomeWidget.saveWidgetData<String>('creationId', creation.id);
-      await HomeWidget.saveWidgetData<String>('creationTitle', creation.title);
-      await HomeWidget.saveWidgetData<String>('creationColor', colorHex);
-      await HomeWidget.saveWidgetData<String>('htmlFilePath', htmlFile.path);
-      await HomeWidget.saveWidgetData<String>(
-          'updatedAt', creation.updatedAt.toIso8601String());
-      await HomeWidget.saveWidgetData<String>('creationType', creation.type);
-
-      if (creation.screenshotPath != null) {
-        await HomeWidget.saveWidgetData<String>(
-            'screenshotPath', creation.screenshotPath);
-      }
-
-      // Also save iOS-compatible keys (home_widget's iOS WidgetKit extension reads these)
-      await HomeWidget.saveWidgetData<String>('title', creation.title);
-      await HomeWidget.saveWidgetData<String>(
-          'content', 'Nomad Creation: ${creation.title}');
-
-      await HomeWidget.updateWidget(
-        name: 'NomadWidgetProvider',
-        androidName: 'NomadWidgetProvider',
-      );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pinned to Home! Add the Nomad widget to see it.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to pin: $e')),
-      );
-    }
-  }
-
-  int _hashString(String s) {
-    var h = 0;
-    for (final code in s.codeUnits) {
-      h = (h * 31 + code) & 0x7fffffff;
-    }
-    return h;
   }
 
   Future<void> _exportCreationAsHtml(Creation creation) async {

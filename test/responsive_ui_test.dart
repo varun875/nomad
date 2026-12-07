@@ -180,10 +180,11 @@ void main() {
     expect(tester.getSemantics(nav('/home')).flagsCollection.isSelected,
         Tristate.isTrue,
         reason: tester.getSemantics(nav('/home')).toStringDeep());
-    await tester.tap(nav('/code'));
+    expect(nav('/code'), findsNothing);
+    await tester.tap(nav('/creations'));
     await tester.pumpAndSettle();
-    expect(router.location, '/code');
-    expect(tester.getSemantics(nav('/code')).flagsCollection.isSelected,
+    expect(router.location, '/creations');
+    expect(tester.getSemantics(nav('/creations')).flagsCollection.isSelected,
         Tristate.isTrue);
     expect(tester.getSemantics(nav('/home')).flagsCollection.isSelected,
         Tristate.isFalse);

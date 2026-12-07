@@ -10,6 +10,7 @@ import '../../core/models/chat_session.dart';
 import '../../core/constants/responsive.dart';
 import '../../core/theme/nomad_theme.dart';
 import '../../core/providers/model_provider.dart';
+import '../../core/providers/sidebar_provider.dart';
 import '../../core/widgets/nomad_animations.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../l10n/app_localizations.dart';
@@ -325,7 +326,8 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
           svg: null,
           icon: Icons.chat_bubble_outline_rounded,
         ),
-      (path: '/code', label: 'Code', svg: null, icon: Icons.code_rounded),
+      if (!desktop)
+        (path: '/code', label: 'Code', svg: null, icon: Icons.code_rounded),
       (
         path: '/creations',
         label: loc.creations,
@@ -393,6 +395,14 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
                         decoration: TextDecoration.none,
                       ),
                     )),
+                    if (desktop)
+                      _SidebarHeaderButton(
+                        svgAsset: 'assets/images/menu-02.svg',
+                        tooltip: loc.chatHistory,
+                        onTap: () =>
+                            ref.read(sidebarOpenProvider.notifier).toggle(),
+                      ),
+                    if (desktop) const SizedBox(width: 4),
                     _SidebarHeaderButton(
                       svgAsset: 'assets/images/settings.svg',
                       tooltip: AppLocalizations.of(context)!.settings,
@@ -456,30 +466,44 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
               ),
             ),
             if (conversations.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Image.asset(
-                        'assets/images/sad_face.png',
-                        width: 40,
-                        height: 40,
-                        color: nomad.textSecondary.withValues(alpha: 0.5),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'No history; start chatting',
-                        style: textTheme.labelLarge?.copyWith(
-                          color: nomad.textSecondary,
-                          decoration: TextDecoration.none,
+              desktop
+                  ? SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        child: Text(
+                          'No chats yet',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: nomad.textSecondary,
+                            decoration: TextDecoration.none,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              )
+                    )
+                  : SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Image.asset(
+                              'assets/images/sad_face.png',
+                              width: 40,
+                              height: 40,
+                              color:
+                                  nomad.textSecondary.withValues(alpha: 0.5),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'No history; start chatting',
+                              style: textTheme.labelLarge?.copyWith(
+                                color: nomad.textSecondary,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
             else
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -652,11 +676,15 @@ class _SidebarAction extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: selected
-              ? nomad.accent.withValues(alpha: 0.18)
+              ? (desktop
+                  ? nomad.textPrimary.withValues(alpha: 0.08)
+                  : nomad.accent.withValues(alpha: 0.18))
               : Colors.transparent,
           borderRadius: BorderRadius.circular(NomadRadii.control),
           border: Border.all(
-            color: selected ? nomad.borderStrong : Colors.transparent,
+            color: selected && !desktop
+                ? nomad.borderStrong
+                : Colors.transparent,
           ),
         ),
         child: desktop
@@ -665,10 +693,6 @@ class _SidebarAction extends StatelessWidget {
                   glyph,
                   const SizedBox(width: 12),
                   Expanded(child: title),
-                  if (selected) ...[
-                    const SizedBox(width: 8),
-                    Icon(Icons.circle, size: 6, color: nomad.textPrimary),
-                  ],
                 ],
               )
             : Column(

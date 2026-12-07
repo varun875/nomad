@@ -169,6 +169,7 @@ class VoiceSessionController extends ChangeNotifier {
         _input.cancel,
         _capture?.cancel ?? () async {},
         _output.stop,
+        () => _platform.setPhoneOnlyAudio(false),
         _platform.releaseAudioFocus,
       ]) {
         try {
@@ -264,6 +265,7 @@ class VoiceSessionController extends ChangeNotifier {
       if (!focused) {
         throw const VoiceSessionException(VoiceIssue.audioBusy);
       }
+      await _platform.setPhoneOnlyAudio(true);
       if (!_current(epoch)) return;
       if (initialPrompt != null && initialPrompt.trim().isNotEmpty) {
         _transcript = initialPrompt.trim();
@@ -418,8 +420,9 @@ class VoiceSessionController extends ChangeNotifier {
         _changed();
       }
     } else if (status == 'notListening') {
-      // notListening means the mic closed, NOT that the final transcript arrived.
-      _finishListening(epoch, id);
+      // The recognizer already closed the mic. stop() here discards the final
+      // words Samsung is about to deliver, so the turn looks like silence.
+      _finishListening(epoch, id, alreadyClosed: true);
     } else if (status == 'done') {
       _completeRecognition(epoch, id);
     }
@@ -441,7 +444,7 @@ class VoiceSessionController extends ChangeNotifier {
     }
   }
 
-  void _finishListening(int epoch, int id) {
+  void _finishListening(int epoch, int id, {bool alreadyClosed = false}) {
     if (!_accepts(epoch, id) || phase == VoicePhase.processing) return;
     _phase = VoicePhase.processing;
     _silenceTimer?.cancel();
@@ -475,6 +478,7 @@ class VoiceSessionController extends ChangeNotifier {
       return;
     }
     _finalTimer = Timer(finalResultWait, () => _completeRecognition(epoch, id));
+    if (alreadyClosed) return;
     unawaited(_withAudio(() async {
       if (_accepts(epoch, id)) {
         await _input.stop().timeout(const Duration(seconds: 4));

@@ -135,11 +135,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget _buildPage(BuildContext context) {
     switch (_page) {
       case 0:
-        return _EdgeSlide(
+        final platform = Theme.of(context).platform;
+        final desktop = platform == TargetPlatform.windows ||
+            platform == TargetPlatform.linux ||
+            platform == TargetPlatform.macOS;
+        final slide = _EdgeSlide(
           title: '${AppLocalizations.of(context)!.welcomeToNomad}!',
-          hint: 'Swipe to start',
+          hint: desktop ? 'Press any key to start' : 'Swipe to start',
+          showSwipeCue: !desktop,
           onAdvance: _next,
         );
+        if (!desktop) return slide;
+        return _AnyKey(onAdvance: _next, child: slide);
       case 1:
         return _DetailSlide(
           iconAsset: 'assets/images/onboarding_privacy.svg',
@@ -190,18 +197,62 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 }
 
+class _AnyKey extends StatefulWidget {
+  const _AnyKey({required this.onAdvance, required this.child});
+
+  final VoidCallback onAdvance;
+  final Widget child;
+
+  @override
+  State<_AnyKey> createState() => _AnyKeyState();
+}
+
+class _AnyKeyState extends State<_AnyKey> {
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      focusNode: _focus,
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        widget.onAdvance();
+        return KeyEventResult.handled;
+      },
+      child: widget.child,
+    );
+  }
+}
+
 class _EdgeSlide extends StatelessWidget {
   const _EdgeSlide({
     required this.title,
     required this.hint,
     required this.onAdvance,
     this.onBack,
+    this.showSwipeCue = true,
   });
 
   final String title;
   final String hint;
   final VoidCallback onAdvance;
   final VoidCallback? onBack;
+  final bool showSwipeCue;
 
   @override
   Widget build(BuildContext context) {
@@ -243,12 +294,14 @@ class _EdgeSlide extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.keyboard_arrow_up_rounded,
-                    size: 24,
-                    color: nomad.textSecondary,
-                  ),
-                  const SizedBox(height: 8),
+                  if (showSwipeCue) ...[
+                    Icon(
+                      Icons.keyboard_arrow_up_rounded,
+                      size: 24,
+                      color: nomad.textSecondary,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   Text(
                     hint,
                     textAlign: TextAlign.center,

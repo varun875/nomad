@@ -78,6 +78,11 @@ class TtsService implements SpeechOutput {
         return false;
       }
       await tts.setVolume(1.0); // Utterance gain, never the device's volume.
+      if (Platform.isAndroid) {
+        // Navigation-guidance usage follows the phone speaker while a voice
+        // session has forced the built-in route, instead of the headset.
+        await tts.setAudioAttributesForNavigation();
+      }
       await tts.setSpeechRate(Platform.isIOS || Platform.isMacOS ? 0.52 : 0.48);
       await tts.setPitch(1.0);
       if (Platform.isIOS) {

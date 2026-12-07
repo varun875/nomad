@@ -90,6 +90,20 @@ class AssistantPlatformService {
     if (isAndroid) await _channel.invokeMethod<void>('releaseAudioFocus');
   }
 
+  /// Route Nomad Voice to the built-in mic and speaker for this session.
+  /// Restores the previous route when [enabled] is false, so earbuds work
+  /// again for everything outside the voice session.
+  Future<void> setPhoneOnlyAudio(bool enabled) async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('setPhoneOnlyAudio', {
+        'enabled': enabled,
+      });
+    } on PlatformException {
+      // Listening still uses the phone mic via the speech plugin option.
+    } on MissingPluginException {}
+  }
+
   Future<bool> isSpeechRecognitionAvailable() async {
     if (!isAndroid) return true;
     return await _channel.invokeMethod<bool>('isSpeechRecognitionAvailable') ??

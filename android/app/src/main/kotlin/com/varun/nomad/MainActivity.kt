@@ -7,6 +7,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
@@ -24,6 +25,8 @@ class MainActivity : FlutterActivity() {
     private var pendingLaunch: Bundle? = null
     private var focusRequest: AudioFocusRequest? = null
     private var hasAssistantFocus = false
+    private var savedAudioMode = AudioManager.MODE_NORMAL
+    private var phoneOnlyAudio = false
     private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     private val actions by lazy { AssistantActions(this) }
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
@@ -105,6 +108,10 @@ class MainActivity : FlutterActivity() {
                     "requestAudioFocus" -> result.success(requestAssistantFocus())
                     "releaseAudioFocus" -> {
                         releaseAssistantFocus()
+                        result.success(null)
+                    }
+                    "setPhoneOnlyAudio" -> {
+                        setPhoneOnlyAudio(call.argument<Boolean>("enabled") == true)
                         result.success(null)
                     }
                     "openSettings" -> {
@@ -191,6 +198,41 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /// Voice listens and speaks on the phone. A paired headset otherwise takes
+    /// the mic through Bluetooth SCO, which the log showed opening and closing
+    /// every second. Cleared when the voice session ends.
+    private fun setPhoneOnlyAudio(enabled: Boolean) {
+        if (enabled == phoneOnlyAudio) return
+        try {
+            if (enabled) {
+                savedAudioMode = audioManager.mode
+                @Suppress("DEPRECATION")
+                audioManager.stopBluetoothSco()
+                @Suppress("DEPRECATION")
+                audioManager.isBluetoothScoOn = false
+                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val speaker = audioManager.availableCommunicationDevices.firstOrNull {
+                        it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    }
+                    if (speaker != null) audioManager.setCommunicationDevice(speaker)
+                }
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = true
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    audioManager.clearCommunicationDevice()
+                }
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = false
+                audioManager.mode = savedAudioMode
+            }
+            phoneOnlyAudio = enabled
+        } catch (_: Exception) {
+            // The speech plugin still refuses the headset mic on its own.
+        }
+    }
+
     private fun releaseAssistantFocus() {
         hasAssistantFocus = false
         try {
@@ -206,11 +248,13 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         if (hasAssistantFocus) assistantChannel?.invokeMethod("audioFocusLost", null)
+        setPhoneOnlyAudio(false)
         releaseAssistantFocus()
         super.onStop()
     }
 
     override fun onDestroy() {
+        setPhoneOnlyAudio(false)
         releaseAssistantFocus()
         assistantChannel?.setMethodCallHandler(null)
         assistantChannel = null

@@ -41,9 +41,9 @@ class NomadShell extends ConsumerStatefulWidget {
 class _NomadShellState extends ConsumerState<NomadShell> {
   int _currentIndex = 0;
   int _previousIndex = 0;
-  double _sidebarWidth = 280.0;
-  static const double _minSidebarWidth = 240.0;
-  static const double _maxSidebarWidth = 360.0;
+  double _sidebarWidth = 232.0;
+  static const double _minSidebarWidth = 216.0;
+  static const double _maxSidebarWidth = 320.0;
   bool _isDragging = false;
 
   int _getIndexFromLocation(String location) {

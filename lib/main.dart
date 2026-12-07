@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:home_widget/home_widget.dart';
 import 'l10n/app_localizations.dart';
 import 'features/onboarding/onboarding_page.dart';
 import 'features/chat/chat_screen.dart';
@@ -207,26 +206,10 @@ class _NomadAppState extends ConsumerState<NomadApp>
   StreamSubscription<AssistantLaunch>? _assistantLaunches;
   AssistantLaunch? _pendingAssistantLaunch;
   bool _assistantNavigationScheduled = false;
-  StreamSubscription<Uri?>? _widgetClicks;
-
-  void _setupWidgetClickHandler() {
-    _widgetClicks = HomeWidget.widgetClicked.listen((_) async {
-      if (!mounted) return;
-      final creationId = await HomeWidget.getWidgetData<String>(
-        'creationId',
-        defaultValue: '',
-      );
-      if (mounted && creationId != null && creationId.isNotEmpty) {
-        _router.push('/creations/app/$creationId');
-      }
-    });
-  }
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _setupWidgetClickHandler();
     _router = GoRouter(
       initialLocation: widget.onboarded ? '/home' : '/onboarding',
       routes: [
@@ -260,6 +243,13 @@ class _NomadAppState extends ConsumerState<NomadApp>
             ),
             GoRoute(
               path: '/code',
+              redirect: (context, state) {
+                final platform = Theme.of(context).platform;
+                final desktopOs = platform == TargetPlatform.windows ||
+                    platform == TargetPlatform.linux ||
+                    platform == TargetPlatform.macOS;
+                return desktopOs ? '/home' : null;
+              },
               pageBuilder: (context, state) => buildSlidePageInverse(
                 state: state,
                 child: const CodeScreen(),
@@ -408,7 +398,6 @@ class _NomadAppState extends ConsumerState<NomadApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _widgetClicks?.cancel();
     _assistantLaunches?.cancel();
     _router.routerDelegate.removeListener(_deliverAssistantLaunch);
     _router.dispose();
