@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:llamadart/llamadart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'desktop_gpu_service.dart';
 import 'device_info_service.dart';
 import 'model_service.dart';
 import 'performance_service.dart';
@@ -64,12 +65,18 @@ class InferenceService {
 
   double _lastPromptTokPerSec = 0;
   double _lastOutputTokPerSec = 0;
+  String? _lastResolvedBackendName;
   int _lastPromptTokens = 0;
   int _lastOutputTokens = 0;
 
   double get lastPromptTokPerSec => _lastPromptTokPerSec;
   double get lastOutputTokPerSec => _lastOutputTokPerSec;
   int get lastPromptTokens => _lastPromptTokens;
+  /// Backend name the last successful load resolved to, from the
+  /// engine's load report (for example "Vulkan (Vulkan0)"). Null until
+  /// a report is available; Settings shows it.
+  String? get lastResolvedBackendName => _lastResolvedBackendName;
+
   int get lastOutputTokens => _lastOutputTokens;
 
   bool get isLoaded => _engine != null && _loadedModelPath != null;
@@ -81,22 +88,6 @@ class InferenceService {
 
   int get contextSize => _contextSize ?? 2048;
   int? _contextSize;
-
-  /// Detect optimal GPU layers for the current device.
-  /// On desktop with sufficient RAM (8GB+), offload some layers to GPU.
-  /// On mobile and low-RAM desktops, keep all layers on CPU.
-  /// The layer counts are intentionally higher than most model architectures;
-  /// llama.cpp safely clamps to the actual layer count of the loaded model.
-  static int _detectOptimalGpuLayers() {
-    if (Platform.isAndroid || Platform.isIOS) return 0;
-    final totalMem = DeviceInfo.totalMemoryMB();
-    if (totalMem == null) return 0;
-    // 8GB+ RAM: aggressive GPU offload (safe upper bound, clamped by engine)
-    if (totalMem >= 8192) return 33;
-    // 6-8GB RAM: conservative GPU offload
-    if (totalMem >= 6000) return 16;
-    return 0;
-  }
 
   /// Count the "performance" (big) cores for a map of physical CPU index ->
   /// max frequency in kHz. A core counts as performance when it runs within
@@ -370,8 +361,6 @@ class InferenceService {
       ctx = fileSizeMB < 300 ? 4096 : (fileSizeMB < 1000 ? 6144 : 8192);
     }
 
-    final gpuLayers = _isMobile ? 0 : _detectOptimalGpuLayers();
-
     // Configure model with optimized parameters:
     // - On mobile: enable Flash Attention and Q8_0 KV Cache quantization to reduce RAM by 50%
     final isMobile = _isMobile;
@@ -402,85 +391,180 @@ class InferenceService {
     final prefs = await SharedPreferences.getInstance();
     final loadCrashes = prefs.getInt(loadCrashGuardKey) ?? 0;
     // Persisted before the native load: a crash mid-load leaves the counter
-    // behind, which is exactly what the guard must observe.
+    // behind, which is exactly what the guard must observe. The counter is
+    // restored only when every attempt has failed; a mid-attempt fallback is
+    // a handled error, not a crash.
     await prefs.setInt(loadCrashGuardKey, loadCrashes + 1);
 
-    final engine = _engineFactory();
-    try {
-      await engine.setModel(
-        LlamaModel(ModelSource.path(localPath)),
-        params: ModelParams(
-          contextSize: ctx,
-          gpuLayers: gpuLayers,
-          // Prompt eval decodes a whole batch at once and parallelizes cleanly
-          // across every core (big + little) for fast time-to-first-token, while
-          // generation stays pinned to the big cores only: decode is bandwidth
-          // bound and spilling to little cores both slows it and — on MediaTek —
-          // can collapse throughput ~100x (llama.cpp #21763) and heat the chip.
-          numberOfThreads: generationThreads,
-          numberOfThreadsBatch: batchThreads,
-          batchSize: batchSize,
-          microBatchSize: microBatchSize,
-          flashAttention:
-              isMobile ? FlashAttention.enabled : FlashAttention.auto,
-          cacheTypeK: isMobile ? KvCacheType.q8_0 : KvCacheType.f16,
-          cacheTypeV: isMobile ? KvCacheType.q8_0 : KvCacheType.f16,
-          // Keep weights mmapped so Android can page out cold tensors instead
-          // of forcing resident allocations into lmkd; never mlock on mobile.
-          useMmap: true,
-          useMlock: false,
-        ),
-      );
-
-      Log.d(
-        'Inference',
-        'Model loaded: ${localPath.split('/').last} (${fileSizeMB}MB) '
-            'backend=${Platform.isAndroid ? 'cpu' : 'auto'} '
-            'ctx=$ctx threads=$generationThreads'
-            '${threadOverride == null ? '' : ' (override)'} '
-            'batchThreads=$batchThreads '
-            'batch=$batchSize ubatch=$microBatchSize gpuLayers=$gpuLayers '
-            'fa=${isMobile ? 'on' : 'auto'} kv=q8_0 armv7=$armv7',
-      );
-
-      // On low-RAM phones the F16 vision encoder (~0.5-1GB) competes with the
-      // model for memory even during text-only chats. Defer it until the first
-      // image message instead of preloading it eagerly.
-      String? availableMmProjPath;
-      String? loadedMmProjPath;
-      if (hasVision) {
-        if (isMobile && constrained) {
-          availableMmProjPath = mmProjPath;
-        } else {
-          await engine.loadMultimodalProjectorSource(
-            ModelSource.path(mmProjPath),
-          );
-          loadedMmProjPath = mmProjPath;
-        }
+    // Desktop GPU plan. Vulkan ships inside llamadart's Windows bundle, so
+    // the engine default already lands on it. CUDA runs only when the pinned
+    // windows-x64-cuda12 sidecar is installed, which Settings offers as an
+    // explicit download. The layer count is no longer guessed from system
+    // RAM: every layer is requested and the VRAM fit offloads only what
+    // actually fits free device memory.
+    GpuBackend requestedBackend = GpuBackend.auto;
+    GpuMemoryFit? vramFit;
+    int gpuLayers = 0;
+    if (!isMobile) {
+      gpuLayers = ModelParams.maxGpuLayers;
+      vramFit = const GpuMemoryFit();
+      final setting = DesktopGpuService.readSetting(prefs);
+      final cudaInstalled = DesktopGpuService.cudaModuleInstalled();
+      if (setting == DesktopGpuBackendSetting.cuda && !cudaInstalled) {
+        Log.d('Inference',
+            'CUDA selected but the sidecar is not installed; using the default backend.');
       }
-
-      // Publish only a fully initialized engine; failed loads never look ready.
-      _engine = engine;
-      _availableMmProjPath = availableMmProjPath;
-      _loadedMmProjPath = loadedMmProjPath;
-      _loadedModelPath = localPath;
-      _contextSize = ctx;
-      _lowRamModel = lowEnd;
-      // Release the projector after each turn on <= 6 GB phones instead of
-      // keeping the vision encoder resident between messages.
-      _releaseProjectorAfterTurn = _isMobile && ram <= 6;
-      await prefs.setInt(loadCrashGuardKey, 0);
-      return localPath;
-    } catch (_) {
-      // A handled failure is not a crash; roll the guard back.
-      await prefs.setInt(loadCrashGuardKey, loadCrashes);
-      try {
-        await engine.dispose();
-      } catch (error) {
-        Log.e('Inference', 'Failed to clean up a model load', error);
-      }
-      rethrow;
+      requestedBackend = DesktopGpuService.resolveBackend(
+        setting,
+        cudaInstalled: cudaInstalled,
+      );
     }
+
+    Future<String> attemptLoad({
+      required GpuBackend backend,
+      required int layers,
+      required GpuMemoryFit? fit,
+    }) async {
+      final engine = _engineFactory();
+      try {
+        await engine.setModel(
+          LlamaModel(ModelSource.path(localPath)),
+          params: ModelParams(
+            contextSize: ctx,
+            gpuLayers: layers,
+            preferredBackend: backend,
+            gpuMemoryFit: fit,
+            // Prompt eval decodes a whole batch at once and parallelizes cleanly
+            // across every core (big + little) for fast time-to-first-token, while
+            // generation stays pinned to the big cores only: decode is bandwidth
+            // bound and spilling to little cores both slows it and — on MediaTek —
+            // can collapse throughput ~100x (llama.cpp #21763) and heat the chip.
+            numberOfThreads: generationThreads,
+            numberOfThreadsBatch: batchThreads,
+            batchSize: batchSize,
+            microBatchSize: microBatchSize,
+            flashAttention:
+                isMobile ? FlashAttention.enabled : FlashAttention.auto,
+            cacheTypeK: isMobile ? KvCacheType.q8_0 : KvCacheType.f16,
+            cacheTypeV: isMobile ? KvCacheType.q8_0 : KvCacheType.f16,
+            // Keep weights mmapped so Android can page out cold tensors instead
+            // of forcing resident allocations into lmkd; never mlock on mobile.
+            useMmap: true,
+            useMlock: false,
+          ),
+        );
+
+        Log.d(
+          'Inference',
+          'Model loaded: ${localPath.split('/').last} (${fileSizeMB}MB) '
+              'backend=${isMobile ? 'cpu' : backend.name} '
+              'ctx=$ctx threads=$generationThreads'
+              '${threadOverride == null ? '' : ' (override)'} '
+              'batchThreads=$batchThreads '
+              'batch=$batchSize ubatch=$microBatchSize gpuLayers=$layers '
+              'vramFit=${fit != null} '
+              'fa=${isMobile ? 'on' : 'auto'} '
+              'kv=${isMobile ? 'q8_0' : 'f16'} armv7=$armv7',
+        );
+
+        // Surface what the engine actually resolved (backend, offloaded
+        // layers, devices) rather than only what was requested.
+        try {
+          final report = await engine.getLoadReport();
+          if (report != null) {
+            _lastResolvedBackendName = report.backendName;
+            Log.d(
+              'Inference',
+              'resolved: backend=${report.backendName} '
+                  'gpuLayers=${report.gpuLayers} '
+                  'ctx=${report.contextSize ?? '-'} '
+                  'adjustments=${report.adjustments.isEmpty ? 'none' : report.adjustments.map((a) => a.kind.name).join(', ')}',
+            );
+          }
+        } catch (_) {
+          // The load report is optional; never fail a load over logging.
+        }
+
+        // On low-RAM phones the F16 vision encoder (~0.5-1GB) competes with the
+        // model for memory even during text-only chats. Defer it until the first
+        // image message instead of preloading it eagerly.
+        String? availableMmProjPath;
+        String? loadedMmProjPath;
+        if (hasVision) {
+          if (isMobile && constrained) {
+            availableMmProjPath = mmProjPath;
+          } else {
+            await engine.loadMultimodalProjectorSource(
+              ModelSource.path(mmProjPath),
+            );
+            loadedMmProjPath = mmProjPath;
+          }
+        }
+
+        // Publish only a fully initialized engine; failed loads never look ready.
+        _engine = engine;
+        _availableMmProjPath = availableMmProjPath;
+        _loadedMmProjPath = loadedMmProjPath;
+        _loadedModelPath = localPath;
+        _contextSize = ctx;
+        _lowRamModel = lowEnd;
+        // Release the projector after each turn on <= 6 GB phones instead of
+        // keeping the vision encoder resident between messages.
+        _releaseProjectorAfterTurn = isMobile && ram <= 6;
+        await prefs.setInt(loadCrashGuardKey, 0);
+        return localPath;
+      } catch (error) {
+        // A handled failure is not a crash. Dispose the failed engine so a
+        // fallback attempt starts clean.
+        try {
+          await engine.dispose();
+        } catch (disposeError) {
+          Log.e('Inference', 'Failed to clean up a model load', disposeError);
+        }
+        rethrow;
+      }
+    }
+
+    // Attempt order: the requested backend with the VRAM fit, then (CUDA
+    // only) the shipped Vulkan path with the same fit, then a plain CPU load.
+    final attempts = <({GpuBackend backend, int layers, GpuMemoryFit? fit})>[
+      (backend: requestedBackend, layers: gpuLayers, fit: vramFit),
+      if (!isMobile && requestedBackend == GpuBackend.cuda)
+        (backend: GpuBackend.vulkan, layers: gpuLayers, fit: vramFit),
+      if (!isMobile) (backend: GpuBackend.auto, layers: 0, fit: null),
+    ];
+    Object? lastError;
+    for (var i = 0; i < attempts.length; i++) {
+      final attempt = attempts[i];
+      final isLast = i == attempts.length - 1;
+      try {
+        return await attemptLoad(
+          backend: attempt.backend,
+          layers: attempt.layers,
+          fit: attempt.fit,
+        );
+      } on LlamaGpuMemoryFitException catch (error) {
+        lastError = error;
+        if (isLast) {
+          await prefs.setInt(loadCrashGuardKey, loadCrashes);
+          rethrow;
+        }
+        Log.d('Inference',
+            'VRAM fit refused the load; falling back to CPU (${error.toString()}).');
+      } catch (error) {
+        lastError = error;
+        if (isLast || attempt.backend != GpuBackend.cuda) {
+          await prefs.setInt(loadCrashGuardKey, loadCrashes);
+          rethrow;
+        }
+        Log.d('Inference',
+            'CUDA load failed; falling back to Vulkan (${error.toString()}).');
+      }
+    }
+    // Unreachable while attempts is non-empty, but the analyzer still needs
+    // an exit here.
+    await prefs.setInt(loadCrashGuardKey, loadCrashes);
+    throw lastError!;
   }
 
   /// Pre-warm the engine by loading the model in the background.
@@ -817,6 +901,8 @@ class InferenceService {
       int outputChars = 0;
       _lastOutputTokPerSec = 0;
       _lastOutputTokens = 0;
+      LlamaGenerationUsage? lastUsage;
+      bool usedBackendUsage = false;
       bool firstTokenEmitted = false;
 
       const maxToolRounds = 5;
@@ -872,6 +958,31 @@ class InferenceService {
               lastToolCalls = choice.delta.toolCalls;
             }
           }
+          if (chunk.usage != null) {
+            lastUsage = chunk.usage;
+          }
+        }
+
+        // Backend-measured speed: the engine's own usage counters beat the
+        // character estimate, and logging them makes Vulkan vs CUDA
+        // comparable on real hardware.
+        final usage = lastUsage;
+        if (usage != null &&
+            usage.completionTokens > 0 &&
+            usage.duration != null &&
+            usage.duration!.inMilliseconds > 0) {
+          final usageTokPerSec =
+              usage.completionTokens / (usage.duration!.inMilliseconds / 1000.0);
+          _lastOutputTokPerSec = usageTokPerSec;
+          _lastOutputTokens = usage.completionTokens;
+          usedBackendUsage = true;
+          Log.d(
+            'Inference',
+            'perf: ${usageTokPerSec.toStringAsFixed(1)} tok/s '
+                '(${usage.completionTokens} tok in '
+                '${usage.duration!.inMilliseconds}ms, '
+                'ttft=${usage.timeToFirstToken?.inMilliseconds ?? -1}ms)',
+          );
         }
 
         if (!hasEmittedContent && !firstTokenEmitted) {
@@ -963,7 +1074,7 @@ class InferenceService {
       final elapsedMs = outputStopwatch.elapsedMilliseconds;
       final tokenCount =
           outputChars == 0 ? 0 : (outputChars / 3.5).round().clamp(1, 1 << 31);
-      if (elapsedMs > 0 && tokenCount > 0) {
+      if (!usedBackendUsage && elapsedMs > 0 && tokenCount > 0) {
         _lastOutputTokPerSec = tokenCount / (elapsedMs / 1000.0);
         _lastOutputTokens = tokenCount;
         Log.d(
