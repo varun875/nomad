@@ -910,13 +910,12 @@ class InferenceService {
       int outputChars = 0;
       _lastOutputTokPerSec = 0;
       _lastOutputTokens = 0;
-      usedBackendUsage = false;
+      LlamaGenerationUsage? lastUsage;
+      bool usedBackendUsage = false;
       bool firstTokenEmitted = false;
 
       const maxToolRounds = 5;
       int consecutiveFailures = 0;
-      LlamaGenerationUsage? lastUsage;
-      bool usedBackendUsage = false;
 
       for (int round = 0; round < maxToolRounds; round++) {
         if (round > 0) {

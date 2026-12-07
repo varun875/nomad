@@ -516,7 +516,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   String get _gpuBackendSubtitle {
-    const last = _lastBackendName == null ? '' : ' · last: \$_lastBackendName';
+    final last = _lastBackendName == null ? '' : ' · last: \$_lastBackendName';
     switch (_gpuSetting) {
       case DesktopGpuBackendSetting.cuda:
         return _cudaInstalled
