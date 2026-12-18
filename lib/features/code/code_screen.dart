@@ -38,6 +38,7 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
   );
   final _prompt = TextEditingController();
   StreamSubscription<String>? _generation;
+  late final InferenceService _inference;
   int _revision = 0;
   int _runId = 0;
   int _tab = 0;
@@ -64,6 +65,7 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
   @override
   void initState() {
     super.initState();
+    _inference = ref.read(codeInferenceProvider);
     unawaited(_loadDraft());
   }
 
@@ -264,6 +266,7 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
   Future<void> _stopGeneration() async {
     if (_stopping) return;
     _flushResponse();
+    final settled = _inference.cancelGeneration();
     final generation = _generation;
     _generation = null;
     ++_runId;
@@ -277,6 +280,11 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
         setState(() => _generationError = 'Could not stop generation: $error');
       }
     } finally {
+      try {
+        await settled;
+      } catch (error) {
+        debugPrint('Code generation cancellation failed: $error');
+      }
       if (mounted) {
         setState(() {
           _generating = false;
@@ -291,6 +299,11 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
   void dispose() {
     ++_runId;
     _responseFlush?.cancel();
+    unawaited(_inference.cancelGeneration().catchError(
+      (Object error) {
+        debugPrint('Code generation cancellation failed: $error');
+      },
+    ));
     final generation = _generation;
     if (generation != null) {
       unawaited(generation.cancel().catchError((Object error) {

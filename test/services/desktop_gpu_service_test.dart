@@ -45,6 +45,17 @@ void main() {
     });
   });
 
+  group('DesktopGpuService.cudaSidecarUrl', () {
+    test('interpolates the pinned tag instead of a literal dollar', () {
+      final url = DesktopGpuService.cudaSidecarUrl();
+      expect(url, startsWith('https://github.com/leehack/llamadart-native/'));
+      expect(url, contains('/${DesktopGpuService.llamaCppTag}/'));
+      expect(url, contains(DesktopGpuService.cudaArchiveKey));
+      expect(url, endsWith('.tar.gz'));
+      expect(url, isNot(contains(r'$')));
+    });
+  });
+
   group('DesktopGpuService.readSetting', () {
     test('defaults to auto', () async {
       SharedPreferences.setMockInitialValues({});

@@ -15,22 +15,78 @@ class NomadAgentService {
 
   NomadAgentService({required this.projectPath, this.allowShell = false});
 
-  /// Resolve a (possibly relative) path against the project root and
-  /// reject any path that escapes the sandbox.
+  String? _canonicalRoot;
+
+  /// Canonical project root, with symlinks resolved. Cached because every
+  /// sandboxed path is compared against it.
+  String _projectRoot() => _canonicalRoot ??= _canonicalize(projectPath);
+
+  /// Resolve a (possibly relative) path against the canonical project root
+  /// and reject any path that escapes the sandbox, including through a
+  /// symlink inside the workspace.
   String _resolve(String input) {
     final raw = input.trim();
     final abs = p.isAbsolute(raw) ? raw : p.join(projectPath, raw);
-    final norm = p.normalize(abs);
-    final root = p.normalize(projectPath);
-    if (!p.isWithin(root, norm) && norm != root) {
+    final root = p.normalize(_projectRoot());
+    final target = p.normalize(_canonicalize(abs));
+    if (target != root && !p.isWithin(root, target)) {
       throw Exception(
           'Path "$input" is outside the project root and cannot be accessed.');
     }
-    return norm;
+    return target;
+  }
+
+  /// Lexical normalize is not enough: a symlink named `notes` can point at
+  /// `/etc` while `p.normalize` still considers `notes/passwd` inside the
+  /// project. Walk to the nearest existing ancestor, resolve that with
+  /// `realpath`, then reattach the not-yet-created suffix.
+  String _canonicalize(String path, [Set<String>? seen]) {
+    final normalized = p.normalize(path);
+    final visiting = seen ?? <String>{};
+    if (!visiting.add(normalized)) {
+      throw Exception(
+          'Path "$path" is outside the project root and cannot be accessed.');
+    }
+    final suffix = <String>[];
+    var current = normalized;
+    while (true) {
+      final type = FileSystemEntity.typeSync(current, followLinks: false);
+      if (type == FileSystemEntityType.notFound) {
+        final parent = p.dirname(current);
+        if (parent == current) {
+          return p.normalize(p.joinAll([current, ...suffix.reversed]));
+        }
+        suffix.add(p.basename(current));
+        current = parent;
+        continue;
+      }
+      String resolved;
+      try {
+        resolved = _resolveExisting(current, type);
+      } on FileSystemException {
+        if (type != FileSystemEntityType.link) rethrow;
+        final linkTarget = Link(current).targetSync();
+        final linked = p.normalize(p.isAbsolute(linkTarget)
+            ? linkTarget
+            : p.join(p.dirname(current), linkTarget));
+        resolved = _canonicalize(linked, visiting);
+      }
+      if (suffix.isEmpty) return p.normalize(resolved);
+      return p.normalize(p.joinAll([resolved, ...suffix.reversed]));
+    }
+  }
+
+  String _resolveExisting(String path, FileSystemEntityType type) {
+    final FileSystemEntity entity = switch (type) {
+      FileSystemEntityType.directory => Directory(path),
+      FileSystemEntityType.link => Link(path),
+      _ => File(path),
+    };
+    return entity.resolveSymbolicLinksSync();
   }
 
   String _relative(String absPath) =>
-      p.relative(absPath, from: projectPath).replaceAll('\\', '/');
+      p.relative(absPath, from: _projectRoot()).replaceAll('\\', '/');
 
   // =========================================================================
   // Tool definitions
@@ -268,14 +324,14 @@ class NomadAgentService {
       }
     }
     // Keep path-like arguments inside the project root so commands cannot
-    // read files outside the sandbox (e.g. `cat ../../secrets`).
-    final root = p.normalize(projectPath);
+    // read files outside the sandbox (e.g. `cat ../../secrets` or a symlink
+    // that points out of the workspace).
     for (final token in tokens.skip(1)) {
       if (token.isEmpty || token.startsWith('-')) continue;
       if (token.contains('://')) continue; // URLs are handled by the program
-      final abs = p.normalize(
-          p.isAbsolute(token) ? token : p.join(projectPath, token));
-      if (!p.isWithin(root, abs) && abs != root) {
+      try {
+        _resolve(token);
+      } catch (_) {
         return 'path "$token" is outside the project root';
       }
     }

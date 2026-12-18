@@ -55,7 +55,7 @@ class DesktopGpuService {
   /// The sidecar release URL for the pinned native tag.
   static String cudaSidecarUrl() =>
       'https://github.com/leehack/llamadart-native/releases/download/'
-      '\$llamaCppTag/llamadart-native-\$cudaArchiveKey-\$llamaCppTag.tar.gz';
+      '$llamaCppTag/llamadart-native-$cudaArchiveKey-$llamaCppTag.tar.gz';
 
   /// Advertised download size from the release server, so the Settings
   /// prompt can show the real cost before anything is fetched.
@@ -86,8 +86,8 @@ class DesktopGpuService {
     var dir = Directory.current;
     for (var i = 0; i < 4; i++) {
       final cache = Directory(
-        '\${dir.path}\${Platform.pathSeparator}.dart_tool\${Platform.pathSeparator}'
-        'llamadart\${Platform.pathSeparator}native_bundles_v2',
+        '${dir.path}${Platform.pathSeparator}.dart_tool${Platform.pathSeparator}'
+        'llamadart${Platform.pathSeparator}native_bundles_v2',
       );
       if (cache.existsSync()) dirs.add(cache);
       final parent = dir.parent;
@@ -102,7 +102,7 @@ class DesktopGpuService {
     if (!Platform.isWindows) return false;
     for (final dir in candidateModuleDirs()) {
       if (File(
-        '\${dir.path}\${Platform.pathSeparator}ggml-cuda.dll',
+        '${dir.path}${Platform.pathSeparator}ggml-cuda.dll',
       ).existsSync()) {
         return true;
       }
@@ -155,19 +155,20 @@ class DesktopGpuService {
     }
     final url = cudaSidecarUrl();
     final client = HttpClient();
+    Directory? tempDir;
     try {
       final request = await client.getUrl(Uri.parse(url));
       final response = await request.close();
       if (response.statusCode != 200) {
         throw FileSystemException(
-          'CUDA sidecar download failed (HTTP \${response.statusCode}).',
+          'CUDA sidecar download failed (HTTP ${response.statusCode}).',
           url,
         );
       }
       final total = response.contentLength > 0 ? response.contentLength : null;
-      final tempDir = await Directory.systemTemp.createTemp('nomad-cuda');
+      tempDir = await Directory.systemTemp.createTemp('nomad-cuda');
       final archiveFile = File(
-        '\${tempDir.path}\${Platform.pathSeparator}sidecar.tar.gz',
+        '${tempDir.path}${Platform.pathSeparator}sidecar.tar.gz',
       );
       final sink = archiveFile.openWrite();
       var received = 0;
@@ -202,16 +203,18 @@ class DesktopGpuService {
       if (result.exitCode != 0) {
         throw FileSystemException(
           'Extracting the CUDA sidecar failed: '
-          '\${(result.stderr as String?)?.toString() ?? result.exitCode}',
+          '${(result.stderr as String?)?.toString() ?? result.exitCode}',
           targetDir.path,
         );
       }
-      try {
-        await tempDir.delete(recursive: true);
-      } catch (_) {
-        // A leftover temp archive is harmless.
-      }
     } finally {
+      if (tempDir != null) {
+        try {
+          await tempDir.delete(recursive: true);
+        } catch (_) {
+          // A leftover temp archive is harmless.
+        }
+      }
       client.close();
     }
   }
@@ -219,7 +222,7 @@ class DesktopGpuService {
   static bool _isWritableDirectory(Directory dir) {
     try {
       final probe = File(
-        '\${dir.path}\${Platform.pathSeparator}.nomad_write_probe',
+        '${dir.path}${Platform.pathSeparator}.nomad_write_probe',
       );
       probe.writeAsStringSync('x');
       probe.deleteSync();
