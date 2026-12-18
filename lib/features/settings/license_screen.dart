@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/nomad_theme.dart';
+import '../../core/theme/system_bars.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../core/widgets/nomad_animations.dart';
 import '../../core/constants/responsive.dart';
@@ -26,11 +27,7 @@ class LicenseScreen extends StatelessWidget {
     final entry = NomadLicenses.byId(id);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness:
-            brightness == Brightness.dark ? Brightness.light : Brightness.dark,
-      ),
+      value: nomadSystemOverlay(brightness),
       child: Scaffold(
         backgroundColor: nomad.background,
         body: Stack(

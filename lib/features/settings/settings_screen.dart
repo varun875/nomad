@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_version.dart';
 import '../../core/theme/nomad_theme.dart';
+import '../../core/theme/system_bars.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../core/widgets/nomad_animations.dart';
 import '../../core/services/inference_service.dart';
@@ -301,11 +302,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final loc = AppLocalizations.of(context)!;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness:
-            brightness == Brightness.dark ? Brightness.light : Brightness.dark,
-      ),
+      value: nomadSystemOverlay(brightness),
       child: Scaffold(
         backgroundColor: nomad.background,
         body: Stack(

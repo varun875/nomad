@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import 'system_bars.dart';
 
 /// Standard corner radii for content surfaces and controls. Pill shapes are
 /// reserved for compact controls, not cards or text inputs.
@@ -221,11 +222,8 @@ class NomadTheme {
         centerTitle: false,
         titleTextStyle: textTheme.headlineMedium,
         iconTheme: IconThemeData(color: textPrimary),
-        systemOverlayStyle:
-            (isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
-                .copyWith(
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarDividerColor: Colors.transparent,
+        systemOverlayStyle: nomadSystemOverlay(
+          isLight ? Brightness.light : Brightness.dark,
         ),
       ),
       cardTheme: CardThemeData(

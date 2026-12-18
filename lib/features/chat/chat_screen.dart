@@ -31,6 +31,7 @@ import '../../core/providers/skill_provider.dart';
 import '../../core/models/chat_session.dart';
 import '../../core/models/hf_model.dart';
 import '../../core/theme/nomad_theme.dart';
+import '../../core/theme/system_bars.dart';
 import '../../core/widgets/rich_message_renderer.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../core/widgets/nomad_animations.dart';
@@ -1319,13 +1320,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _voiceRouter = router;
       router?.routerDelegate.addListener(_onVoiceRouteChanged);
     }
-    final brightness = Theme.of(context).brightness;
     SystemChrome.setSystemUIOverlayStyle(
-      SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness:
-            brightness == Brightness.dark ? Brightness.light : Brightness.dark,
-      ),
+      nomadSystemOverlay(Theme.of(context).brightness),
     );
   }
 
@@ -1364,7 +1360,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             (context.isDesktop ? 24.0 : 30.0);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: nomadSystemOverlay(Theme.of(context).brightness),
       child: Scaffold(
         backgroundColor: nomad.background,
         resizeToAvoidBottomInset: false,

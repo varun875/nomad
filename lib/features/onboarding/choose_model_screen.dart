@@ -8,6 +8,7 @@ import '../../core/services/model_service.dart';
 import '../../core/models/hf_model.dart';
 import '../../core/providers/download_provider.dart';
 import '../../core/providers/model_provider.dart';
+import '../../core/theme/system_bars.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -169,8 +170,9 @@ class _ChooseModelScreenState extends ConsumerState<ChooseModelScreen> {
   }
 
   Widget _buildFooter(ColorScheme colorScheme) {
+    final navigationInset = nomadNavigationInset(context);
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + navigationInset),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         border: Border(top: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.3))),
