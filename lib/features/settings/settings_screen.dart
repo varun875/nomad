@@ -13,6 +13,10 @@ import '../../core/theme/nomad_theme.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../core/widgets/nomad_animations.dart';
 import '../../core/services/inference_service.dart';
+import '../../core/services/local_voice_models.dart';
+import '../../core/services/speech_input_service.dart';
+import '../../core/services/tts_service.dart';
+import '../../core/services/voice_session_controller.dart';
 import '../../core/services/desktop_gpu_service.dart';
 import '../../core/services/search_service.dart';
 import '../../core/services/searxng_search_provider.dart';
@@ -29,13 +33,13 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _showTokenSpeed = true;
+  bool _onDeviceVoice = true;
   int? _threadOverride;
   bool _wifiOnly = false;
   bool _tinyfishSet = false;
   bool _searxngSet = false;
   bool _braveSet = false;
   DesktopGpuBackendSetting _gpuSetting = DesktopGpuBackendSetting.auto;
-  bool _nvidiaGpu = false;
   bool _cudaInstalled = false;
   int? _cudaSidecarBytes;
   bool _cudaDownloading = false;
@@ -57,6 +61,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (mounted) {
       setState(() {
         _showTokenSpeed = prefs.getBool('showTokenSpeed') ?? true;
+        _onDeviceVoice = prefs.getBool(OnDeviceVoice.preferenceKey) ?? true;
         _threadOverride = prefs.getInt(
           InferenceService.generationThreadsPreference,
         );
@@ -74,14 +79,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _loadDesktopGpuState(SharedPreferences prefs) async {
     final setting = DesktopGpuService.readSetting(prefs);
-    final nvidia = await DesktopGpuService.detectNvidiaGpu();
     final installed = DesktopGpuService.cudaModuleInstalled();
     final size =
         installed ? null : await DesktopGpuService.cudaSidecarSizeBytes();
     if (mounted) {
       setState(() {
         _gpuSetting = setting;
-        _nvidiaGpu = nvidia;
         _cudaInstalled = installed;
         _cudaSidecarBytes = size;
       });
@@ -93,6 +96,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('showTokenSpeed', value);
     if (mounted) setState(() => _showTokenSpeed = value);
+  }
+
+  Future<void> _toggleOnDeviceVoice(bool value) async {
+    HapticFeedback.selectionClick();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(OnDeviceVoice.preferenceKey, value);
+    OnDeviceVoice.enabled = value;
+    if (mounted) setState(() => _onDeviceVoice = value);
+    await ref.read(voiceSessionProvider).replaceEngines(
+          input: value ? OnDeviceVoice.createInput() : SystemSpeechInput(),
+          output: value ? OnDeviceVoice.createOutput() : TtsService(),
+          localRecognizer: value && OnDeviceVoice.enginesReady,
+          recognizerReadyTimeout: value
+              ? const Duration(minutes: 5)
+              : const Duration(seconds: 45),
+          speakerReadyTimeout: value
+              ? const Duration(minutes: 3)
+              : const Duration(seconds: 12),
+        );
   }
 
   Future<void> _toggleWifiOnly(bool value) async {
@@ -354,6 +376,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 16),
                   _StickerTile(
+                    title: 'On-device voice',
+                    subtitle: _onDeviceVoice
+                        ? 'Moonshine listens and Kokoro speaks on this phone'
+                        : 'System voice. On-device is private and English only',
+                    icon: Icons.record_voice_over_rounded,
+                    trailing: CupertinoSwitch(
+                      value: _onDeviceVoice,
+                      activeTrackColor: nomad.textPrimary,
+                      onChanged: _toggleOnDeviceVoice,
+                    ),
+                    onTap: () => _toggleOnDeviceVoice(!_onDeviceVoice),
+                  ),
+                  const SizedBox(height: 16),
+                  _StickerTile(
                     title: 'Digital Assistant',
                     subtitle: 'Use Nomad as your default assistant (Android)',
                     icon: Icons.assistant_rounded,
@@ -413,7 +449,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       showChevron: true,
                       onTap: _chooseGpuBackend,
                     ),
-                    if (_nvidiaGpu && !_cudaInstalled) ...[
+                    if (!_cudaInstalled) ...[
                       const SizedBox(height: 16),
                       _StickerTile(
                         title: 'Enable CUDA',
@@ -516,16 +552,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   String get _gpuBackendSubtitle {
-    final last = _lastBackendName == null ? '' : ' · last: \$_lastBackendName';
+    final last = _lastBackendName == null ? '' : ' · last: $_lastBackendName';
     switch (_gpuSetting) {
       case DesktopGpuBackendSetting.cuda:
         return _cudaInstalled
-            ? 'CUDA\$last · reload the model to apply'
+            ? 'CUDA$last · reload the model to apply'
             : 'CUDA selected · sidecar missing';
       case DesktopGpuBackendSetting.vulkan:
-        return 'Vulkan\$last';
+        return 'Vulkan$last';
       case DesktopGpuBackendSetting.auto:
-        return 'Auto (Vulkan default)\$last';
+        return 'Auto (Vulkan default)$last';
     }
   }
 
@@ -584,7 +620,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) return;
       setState(() => _cudaDownloading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('CUDA download failed: \$error')),
+        SnackBar(content: Text('CUDA download failed: $error')),
       );
     }
   }
@@ -603,9 +639,10 @@ class _SectionLabel extends StatelessWidget {
       child: Text(
         label.toUpperCase(),
         style: textTheme.labelLarge?.copyWith(
-          color: nomad.textSecondary,
-          letterSpacing: 1.4,
-          fontSize: 11,
+          color: nomad.textTertiary,
+          letterSpacing: 0.6,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -642,10 +679,11 @@ class _StickerTile extends StatelessWidget {
       onTap: onTap,
       scaleDown: 0.97,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+        padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
         decoration: BoxDecoration(
           color: nomad.surface,
           borderRadius: BorderRadius.circular(NomadRadii.card),
+          border: Border.all(color: nomad.border),
         ),
         child: Row(
           children: [
@@ -693,16 +731,17 @@ class _StickerChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final nomad = Theme.of(context).extension<NomadColorsExtension>()!;
     return Container(
-      width: 48,
-      height: 48,
+      width: 42,
+      height: 42,
       decoration: BoxDecoration(
-        color: nomad.textPrimary.withValues(alpha: 0.05),
-        shape: BoxShape.circle,
+        color: nomad.surfaceSecondary,
+        borderRadius: BorderRadius.circular(NomadRadii.control),
+        border: Border.all(color: nomad.border),
       ),
       child: Center(
         child: Icon(
           icon,
-          size: 20,
+          size: 19,
           color: nomad.textPrimary,
         ),
       ),

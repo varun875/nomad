@@ -215,6 +215,33 @@ void main() {
       expect(engines.single.disposals, 0);
     });
 
+    test('a desktop GPU failure still loads on the CPU', () async {
+      service = InferenceService.forTesting(
+        mobile: false,
+        engineFactory: () {
+          final engine = _Engine();
+          if (engines.isEmpty) {
+            engine.loadError = StateError('vulkan init failed');
+          }
+          engines.add(engine);
+          return engine;
+        },
+      );
+      expect(await service.loadModel(path), path);
+      expect(engines, hasLength(2));
+      expect(engines.first.disposals, 1);
+      expect(engines.first.params?.gpuLayers, isNot(0));
+      expect(engines.last.params?.gpuLayers, 0);
+      expect(engines.last.params?.preferredBackend, GpuBackend.auto);
+      expect(engines.last.params?.gpuMemoryFit, isNull);
+      expect(service.isLoaded, isTrue);
+      expect(
+        SharedPreferences.getInstance()
+            .then((prefs) => prefs.getInt(InferenceService.loadCrashGuardKey)),
+        completion(0),
+      );
+    });
+
     test('failed loads are disposed and do not poison the queue', () async {
       final broken = _Engine()..loadError = StateError('load failed');
       final healthy = _Engine();

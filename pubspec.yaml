@@ -40,6 +40,12 @@ dependencies:
   speech_to_text: ^7.0.0
   record: ^7.1.2
   flutter_tts: ^4.2.0
+  # 1.13.8 still has the espeak frontend Kokoro int8 was built with.
+  # 2.x drops it and silently skips words that are missing from the lexicon.
+  sherpa_onnx: 1.13.8
+  archive: ^4.0.7
+  audioplayers: ^6.5.1
+  connectivity_plus: ^7.3.2
   file_picker: ^13.1.0
   path: ^1.9.0
   flutter_secure_storage: ^11.2.0

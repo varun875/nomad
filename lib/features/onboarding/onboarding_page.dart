@@ -11,6 +11,7 @@ import '../../core/providers/model_provider.dart';
 import '../../core/services/model_service.dart';
 import '../../core/services/performance_service.dart';
 import '../../core/theme/nomad_theme.dart';
+import '../../core/widgets/nomad_widgets.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Figma node 134:151 and its four continuation frames.
@@ -39,18 +40,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _loadModels() async {
-    final models = await ModelService.getRecommendedModels();
+    final models = await ModelService.getAvailableModels();
+    final ram = await ModelService.getDeviceRAM();
     if (!mounted) return;
 
-    // Keep at most 3 models, preferring the highest tiers that fit the device
-    // RAM, and pre-select the best fit for the device.
-    final top3 = models.length > 3
-        ? models.sublist(models.length - 3)
-        : models;
+    // Show the whole lineup. The highlight stays on the best model that
+    // fits this phone, so a 6 GB device opens on Steady and can still
+    // pick Smart or Pro.
+    final fitting = models.where((model) => model.requiredRAM <= ram).toList();
+    final preferred = fitting.isNotEmpty ? fitting : models;
 
     setState(() {
-      _models = top3;
-      _selectedModel = top3.isEmpty ? null : top3.last;
+      _models = models;
+      _selectedModel = preferred.isEmpty ? null : preferred.last;
       _isLoadingModels = false;
     });
   }
@@ -77,6 +79,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     final model = _selectedModel;
     if (model != null) {
+      final ram = await ModelService.getDeviceRAM();
+      if (!mounted) return;
+      final proceed = await confirmHeavyModelLoad(context, model, ram);
+      if (!proceed) {
+        if (mounted) setState(() => _isFinishing = false);
+        return;
+      }
       final url = ModelService.getDownloadUrl(model.id);
       ref.read(downloadProvider.notifier).startDownloadWithUrl(model, url);
       ref.read(selectedModelIdProvider.notifier).select(model.id);
@@ -374,7 +383,7 @@ class _DetailSlide extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(25, 34, 25, 34),
+              padding: const EdgeInsets.fromLTRB(25, 28, 25, 24),
               child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -387,7 +396,7 @@ class _DetailSlide extends StatelessWidget {
                         height: 1.2,
                       ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 14),
                 Expanded(
                   child: DefaultTextStyle(
                     style: Theme.of(context).textTheme.bodyMedium!.copyWith(
@@ -398,6 +407,7 @@ class _DetailSlide extends StatelessWidget {
                     child: child,
                   ),
                 ),
+                const SizedBox(height: 10),
                 Align(
                   alignment: Alignment.centerRight,
                   child: _NextButton(onPressed: onNext),
@@ -443,7 +453,7 @@ class _ModelChoices extends StatelessWidget {
 
     return ListView.separated(
       padding: EdgeInsets.zero,
-      physics: const NeverScrollableScrollPhysics(),
+      physics: const ClampingScrollPhysics(),
       itemCount: models.length,
       separatorBuilder: (_, __) => const SizedBox(height: 9),
       itemBuilder: (context, index) {
@@ -454,17 +464,18 @@ class _ModelChoices extends StatelessWidget {
           button: true,
           label: '${model.name}, ${model.description}',
           child: InkWell(
-            borderRadius: BorderRadius.circular(50),
+            borderRadius: BorderRadius.circular(NomadRadii.card),
             onTap: () => onSelected(model),
             child: Ink(
-              height: 60,
-              padding: const EdgeInsets.only(left: 25, right: 12),
+              height: 64,
+              padding: const EdgeInsets.only(left: 16, right: 10),
               decoration: BoxDecoration(
-                color: nomad.background,
-                borderRadius: BorderRadius.circular(50),
-                border: selected
-                    ? Border.all(color: nomad.textPrimary, width: 1)
-                    : null,
+                color: selected ? nomad.surface : nomad.background,
+                borderRadius: BorderRadius.circular(NomadRadii.card),
+                border: Border.all(
+                  color: selected ? nomad.textPrimary : nomad.border,
+                  width: selected ? 1.5 : 1,
+                ),
               ),
               child: Row(
                 children: [
@@ -501,18 +512,24 @@ class _ModelChoices extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      color: nomad.textPrimary,
-                      shape: BoxShape.circle,
+                      color: selected
+                          ? nomad.textPrimary
+                          : nomad.surfaceSecondary,
+                      borderRadius:
+                          BorderRadius.circular(NomadRadii.chip),
+                      border: Border.all(
+                        color: selected ? nomad.textPrimary : nomad.border,
+                      ),
                     ),
                     child: Icon(
                       selected
                           ? Icons.check_rounded
                           : Icons.arrow_downward_rounded,
-                      size: 22,
-                      color: nomad.background,
+                      size: 20,
+                      color: selected ? nomad.background : nomad.textPrimary,
                     ),
                   ),
                 ],
@@ -549,10 +566,11 @@ class _PrecautionGrid extends StatelessWidget {
         mainAxisExtent: 104,
       ),
       itemBuilder: (context, index) => Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: nomad.background,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(NomadRadii.control),
+          border: Border.all(color: nomad.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -646,21 +664,22 @@ class _NextButton extends StatelessWidget {
       button: true,
       enabled: onPressed != null,
       child: InkWell(
-        borderRadius: BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(NomadRadii.control),
         onTap: onPressed,
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
           decoration: BoxDecoration(
             color: nomad.textPrimary.withValues(
               alpha: onPressed == null ? 0.3 : 1.0,
             ),
-            borderRadius: BorderRadius.circular(100),
+            borderRadius: BorderRadius.circular(NomadRadii.control),
           ),
           child: Text(
             AppLocalizations.of(context)!.next,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: nomad.background,
                   fontSize: 14,
+                  fontWeight: FontWeight.w600,
                   height: 1,
                 ),
           ),

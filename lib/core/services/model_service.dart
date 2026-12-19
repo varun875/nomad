@@ -48,18 +48,17 @@ class ModelService {
       capabilities: ['chat', 'vision', 'reasoning', 'balanced'],
     ),
     HFModel(
-      id: 'nomad-smart-gemma4-e4b',
+      id: 'nomad-smart-nanbeige43-3b',
       name: 'Nomad Smart',
-      baseModel: 'Gemma 4 E4B (e1)',
+      baseModel: 'Nanbeige4.3 3B (Q4_K_M)',
       description:
-          'Finn Technologies e1 - a fine-tuned Gemma 4 E4B with advanced reasoning across math, physics, CS, biology, chemistry, philosophy, and linguistics. Excels at complex multimodal understanding and deep analysis.',
-      sizeMB: 5300,
-      totalBytes: 5302272800,
-      mmprojBytes: 990372640,
+          'Temporary try of Nanbeige4.3-3B Q4_K_M in the Smart slot. Text only. The file is 2.6 GB, so a 6 GB phone may crawl or get killed while it loads.',
+      sizeMB: 2664,
+      totalBytes: 2793675360,
       requiredRAM: 7,
       speed: 3.5,
-      quality: 5.0,
-      capabilities: ['chat', 'vision', 'expert', 'reasoning', 'creative'],
+      quality: 4.8,
+      capabilities: ['chat', 'reasoning'],
     ),
     HFModel(
       id: 'nomad-pro-bonsai25-27b',
@@ -190,8 +189,8 @@ class ModelService {
         return 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf';
       case 'nomad-steady-lfm3-2b':
         return 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/LFM3-VL-2B-QAD-Q4_0.gguf';
-      case 'nomad-smart-gemma4-e4b':
-        return 'https://huggingface.co/Finn-Technologies/e1/resolve/main/e1.Q4_K_M.gguf';
+      case 'nomad-smart-nanbeige43-3b':
+        return 'https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF/resolve/main/Nanbeige4.3-3B-Q4_K_M.gguf';
       case 'nomad-pro-bonsai25-27b':
         return 'https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF/resolve/main/Ternary-Bonsai-2.5-27B-Q2_0.gguf';
       default:
@@ -205,8 +204,8 @@ class ModelService {
         return 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf';
       case 'nomad-steady-lfm3-2b':
         return 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/mmproj-LFM3-VL-2B-Q8_0.gguf';
-      case 'nomad-smart-gemma4-e4b':
-        return 'https://huggingface.co/Finn-Technologies/e1/resolve/main/mmproj-e1.gguf';
+      case 'nomad-smart-nanbeige43-3b':
+        return null;
       case 'nomad-pro-bonsai25-27b':
         return 'https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF/resolve/main/Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf';
       default:
@@ -223,8 +222,8 @@ class ModelService {
         return 'unsloth/Qwen3.5-0.8B-GGUF';
       case 'nomad-steady-lfm3-2b':
         return 'LiquidAI/LFM3-VL-2B-GGUF';
-      case 'nomad-smart-gemma4-e4b':
-        return 'Finn-Technologies/e1';
+      case 'nomad-smart-nanbeige43-3b':
+        return 'Nanbeige/Nanbeige4.3-3B-GGUF';
       case 'nomad-pro-bonsai25-27b':
         return 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF';
       default:
@@ -238,8 +237,8 @@ class ModelService {
         return 'Qwen3.5-0.8B-Q4_K_M.gguf';
       case 'nomad-steady-lfm3-2b':
         return 'LFM3-VL-2B-QAD-Q4_0.gguf';
-      case 'nomad-smart-gemma4-e4b':
-        return 'e1.Q4_K_M.gguf';
+      case 'nomad-smart-nanbeige43-3b':
+        return 'Nanbeige4.3-3B-Q4_K_M.gguf';
       case 'nomad-pro-bonsai25-27b':
         return 'Ternary-Bonsai-2.5-27B-Q2_0.gguf';
       default:
@@ -258,8 +257,8 @@ class ModelService {
         'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
     'nomad-steady-lfm3-2b':
         '621c455376cb96a20891697deb9975c6fb47dd5ea98ed3ad1f3b7e8f24f0b1e6',
-    'nomad-smart-gemma4-e4b':
-        'f70cff4e2c80b68872446a5e87715d84eb1d080f8cea3b73f3802535f8c36782',
+    'nomad-smart-nanbeige43-3b':
+        '13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8',
     'nomad-pro-bonsai25-27b':
         '84496171ca79d4d33fb45612a2afd8303ec494baf916281023b7dc9cb3b3b9fa',
   };
@@ -271,8 +270,6 @@ class ModelService {
         '56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453',
     'nomad-steady-lfm3-2b':
         'c5c5b58d544a18da919172d2d0368090ea1a4a351b6feb7f8a326a264a5918ab',
-    'nomad-smart-gemma4-e4b':
-        '0d59fc5ceca55f0a3f5398ceaca87349597bdae2597b23619c435f164a0c0c52',
     'nomad-pro-bonsai25-27b':
         '6807ede61d570bb86ba34b756a0fa109edc33668604de867c6ea6d8f1d631903',
   };

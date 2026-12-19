@@ -248,6 +248,37 @@ void main() {
     expect(voice.session.soundLevel.value, -50);
   });
 
+  voiceTest(
+      'an empty close before any words is not a silence strike',
+      (tester) async {
+    await voice.start();
+    for (var i = 0; i < 3; i++) {
+      voice.input.current.status('notListening');
+      voice.input.current.status('done');
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(voice.session.phase, VoicePhase.listening);
+    expect(voice.session.issue, isNull);
+    expect(voice.input.recording, isTrue);
+    expect(voice.input.sessions.length, greaterThan(1));
+  });
+
+  voiceTest(
+      'a recognizer that keeps closing before any words stops retrying',
+      (tester) async {
+    await voice.start();
+    for (var i = 0; i < 8; i++) {
+      voice.input.current.status('done');
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(voice.session.phase, VoicePhase.error);
+    expect(voice.session.issue, VoiceIssue.audioBusy);
+    expect(voice.input.recording, isFalse);
+    final sessions = voice.input.sessions.length;
+    await tester.pump(const Duration(seconds: 5));
+    expect(voice.input.sessions, hasLength(sessions));
+  });
+
   voiceTest('silence retries are bounded and release the microphone',
       (tester) async {
     await voice.start();

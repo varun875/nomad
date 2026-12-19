@@ -49,8 +49,10 @@ class NomadSectionLabel extends StatelessWidget {
     return Text(
       label.toUpperCase(),
       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: nomad.textSecondary,
-            letterSpacing: 0.8,
+            color: nomad.textTertiary,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
+            fontSize: 10.5,
           ),
     );
   }
@@ -70,11 +72,11 @@ class NomadStickerChip extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: nomad.surfaceSecondary,
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(NomadRadii.control),
         border: Border.all(color: nomad.border),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, size: size * 0.48, color: nomad.textPrimary),
+      child: Icon(icon, size: size * 0.44, color: nomad.textPrimary),
     );
   }
 }
@@ -109,11 +111,10 @@ class _NomadBackdropState extends State<NomadBackdrop>
       vsync: this,
       duration: const Duration(seconds: 28),
     );
-    // The drifting aurora repaints the entire screen every frame. On low-end
-    // devices that continuous cost is a primary cause of dropped frames,
-    // "missing" animations, and battery drain, so we keep the backdrop static
-    // there and only animate it on capable hardware.
-    if (!PerformanceService.instance.isConstrained) {
+    // The drifting aurora repaints the entire screen every frame. Phones and
+    // the Windows window keep one still frame so scrolling and typing are
+    // not competing with a full-screen shader.
+    if (!PerformanceService.instance.keepFrameStill) {
       _drift.repeat();
     }
     _loadCtrl = AnimationController(
@@ -131,7 +132,7 @@ class _NomadBackdropState extends State<NomadBackdrop>
       // On constrained phones, avoid a full-screen composited animation while
       // the model is loading or streaming. The state still updates instantly,
       // but inference and scrolling keep the frame budget.
-      if (PerformanceService.instance.isConstrained) {
+      if (PerformanceService.instance.keepFrameStill) {
         _loadCtrl.value = widget.state == BackdropState.loading
             ? 1.0
             : widget.state == BackdropState.streaming
@@ -162,7 +163,8 @@ class _NomadBackdropState extends State<NomadBackdrop>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = Theme.of(context).extension<NomadColorsExtension>()!.background;
 
-    if (PerformanceService.instance.isLowEnd) {
+    if (PerformanceService.instance.keepFrameStill ||
+        PerformanceService.instance.isLowEnd) {
       final staticLoadT = widget.state == BackdropState.loading
           ? 1.0
           : widget.state == BackdropState.streaming
@@ -229,34 +231,34 @@ class _AuroraPainter extends CustomPainter {
     required this.bg,
   });
 
-  // Idle palette — cool mint / teal / aqua.
+  // Idle palette — a quiet mint, sky and lilac wash.
   static const _idleLight = [
-    Color(0xFF7DFFCD),
-    Color(0xFF63E6C4),
-    Color(0xFF9BF5DC),
+    Color(0xFF9BEBD0),
+    Color(0xFFA9C9F5),
+    Color(0xFFCDBDF2),
   ];
   static const _idleDark = [
-    Color(0xFF5CFFB5),
-    Color(0xFF36D9A8),
-    Color(0xFF49C8E0),
+    Color(0xFF4FD1A5),
+    Color(0xFF4C7FB8),
+    Color(0xFF7B62C9),
   ];
-  // Loading palette — warm rose.
+  // Loading palette — a soft warm peach.
   static const _loadLight = [
-    Color(0xFFE8A0BF),
-    Color(0xFFEFBAD5),
-    Color(0xFFF3C9B0),
+    Color(0xFFF3B8C9),
+    Color(0xFFF6D3AE),
+    Color(0xFFE2C3F0),
   ];
   static const _loadDark = [
-    Color(0xFFD48FAB),
-    Color(0xFFC87DAA),
-    Color(0xFFB98FD4),
+    Color(0xFFB96A86),
+    Color(0xFFA8734F),
+    Color(0xFF8E6BB0),
   ];
 
   static const List<_Blob> _blobs = [
-    _Blob(0.18, 0.82, 0.10, 0.06, 0.0, 0.85, 0),
-    _Blob(0.82, 0.88, 0.12, 0.05, 1.9, 0.95, 1),
-    _Blob(0.70, 0.30, 0.10, 0.08, 3.6, 0.70, 2),
-    _Blob(0.25, 0.32, 0.09, 0.07, 5.1, 0.62, 1),
+    _Blob(0.16, 0.84, 0.08, 0.05, 0.0, 0.70, 0),
+    _Blob(0.84, 0.90, 0.09, 0.04, 1.9, 0.78, 1),
+    _Blob(0.74, 0.24, 0.08, 0.06, 3.6, 0.56, 2),
+    _Blob(0.22, 0.26, 0.07, 0.05, 5.1, 0.50, 1),
   ];
 
   Color _colorFor(int index) {
@@ -274,8 +276,8 @@ class _AuroraPainter extends CustomPainter {
     final tau = 2 * math.pi;
     // Slightly livelier motion while loading.
     final speed = 1.0 + loadT * 0.4;
-    // Idle blobs sit a touch stronger on dark backgrounds.
-    final baseAlpha = (isDark ? 0.22 : 0.20) + loadT * 0.04;
+    // Kept low: the backdrop is a wash behind the content, not a light show.
+    final baseAlpha = (isDark ? 0.13 : 0.11) + loadT * 0.03;
 
     for (final b in _blobs) {
       final angle = t * tau * speed + b.phase;
@@ -300,14 +302,14 @@ class _AuroraPainter extends CustomPainter {
     final veil = Paint()
       ..shader = RadialGradient(
         colors: [
-          bg.withValues(alpha: isDark ? 0.34 : 0.30),
+          bg.withValues(alpha: isDark ? 0.58 : 0.52),
           bg.withValues(alpha: 0.0),
         ],
-        stops: const [0.0, 0.75],
+        stops: const [0.0, 0.78],
       ).createShader(
         Rect.fromCircle(
           center: Offset(size.width * 0.5, size.height * 0.42),
-          radius: shortest * 0.9,
+          radius: shortest * 0.95,
         ),
       );
     canvas.drawRect(rect, veil);
@@ -332,9 +334,9 @@ class NomadDottedBackground extends StatelessWidget {
   const NomadDottedBackground({
     super.key,
     required this.child,
-    this.spacing = 22.0,
+    this.spacing = 24.0,
     this.radius = 1.0,
-    this.opacity = 0.08,
+    this.opacity = 0.05,
   });
 
   @override
@@ -486,32 +488,25 @@ class NomadEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 72,
-            height: 72,
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
-              color: nomad.textPrimary.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(999),
+              color: nomad.surface,
+              borderRadius: BorderRadius.circular(NomadRadii.control),
+              border: Border.all(color: nomad.border),
             ),
-            child: Icon(
-              icon,
-              size: 32,
-              color: nomad.textSecondary.withValues(alpha: 0.5),
-            ),
+            child: Icon(icon, size: 24, color: nomad.textSecondary),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           Text(
             title,
-            style: textTheme.titleLarge?.copyWith(
-              color: nomad.textSecondary.withValues(alpha: 0.8),
-            ),
+            style: textTheme.titleMedium?.copyWith(color: nomad.textPrimary),
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
             Text(
               subtitle!,
-              style: textTheme.bodySmall?.copyWith(
-                color: nomad.textSecondary.withValues(alpha: 0.5),
-              ),
+              style: textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
           ],
@@ -605,16 +600,21 @@ class NomadSendButton extends StatelessWidget {
       onTap: onPressed,
       scaleDown: 0.85,
       tooltip: label,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(NomadRadii.control),
       child: SizedBox.square(
         dimension: 48,
         child: Center(
           child: Container(
-            width: 36,
-            height: 36,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
-              color: onPressed != null ? nomad.textPrimary : nomad.textTertiary,
-              shape: BoxShape.circle,
+              color: onPressed != null
+                  ? nomad.textPrimary
+                  : nomad.surfaceSecondary,
+              borderRadius: BorderRadius.circular(NomadRadii.chip),
+              border: Border.all(
+                color: onPressed != null ? nomad.textPrimary : nomad.border,
+              ),
             ),
             alignment: Alignment.center,
             child: isStreaming
@@ -623,7 +623,9 @@ class NomadSendButton extends StatelessWidget {
                     'assets/images/arrow.png',
                     width: 18,
                     height: 18,
-                    color: nomad.background,
+                    color: onPressed != null
+                        ? nomad.background
+                        : nomad.textSecondary,
                   ),
           ),
         ),

@@ -300,10 +300,11 @@ class _SkillTile extends ConsumerWidget {
             },
       scaleDown: 0.97,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+        padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
         decoration: BoxDecoration(
           color: nomad.surface,
           borderRadius: BorderRadius.circular(NomadRadii.card),
+          border: Border.all(color: nomad.border),
         ),
         child: Row(
           children: [

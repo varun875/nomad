@@ -107,6 +107,29 @@ void main() {
       expect(ModelService.supportsAudio('nomad-steady-lfm3-2b'), isFalse);
     });
 
+    test('the Smart slot is a temporary Nanbeige4.3 3B Q4_K_M try', () {
+      final smart = ModelService.getAllModels().firstWhere(
+        (model) => model.id == 'nomad-smart-nanbeige43-3b',
+      );
+      expect(smart.name, 'Nomad Smart');
+      expect(smart.baseModel, 'Nanbeige4.3 3B (Q4_K_M)');
+      expect(smart.totalBytes, 2793675360);
+      expect(smart.capabilities, isNot(contains('vision')));
+      expect(
+        ModelService.getDownloadUrl('nomad-smart-nanbeige43-3b'),
+        'https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF/resolve/main/Nanbeige4.3-3B-Q4_K_M.gguf',
+      );
+      expect(ModelService.getMmprojUrl('nomad-smart-nanbeige43-3b'), isNull);
+      expect(
+        ModelService.pinnedSha256For('nomad-smart-nanbeige43-3b'),
+        '13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8',
+      );
+      expect(
+        ModelService.pinnedMmprojSha256For('nomad-smart-nanbeige43-3b'),
+        isNull,
+      );
+    });
+
     test('configures Nomad Steady as LFM3-VL-2B', () {
       final models = ModelService.getAllModels();
       final steady = models.firstWhere((m) => m.id == 'nomad-steady-lfm3-2b');

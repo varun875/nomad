@@ -382,19 +382,26 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 12, 16),
+                padding: const EdgeInsets.fromLTRB(20, 20, 8, 16),
                 child: Row(
                   children: [
+                    // Shrink the wordmark instead of ellipsizing it: the three
+                    // header buttons leave about 56px at the default width.
                     Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
                         child: Text(
-                      'Nomad',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.displaySmall?.copyWith(
-                        fontSize: 20,
-                        decoration: TextDecoration.none,
+                          'Nomad',
+                          maxLines: 1,
+                          style: textTheme.displaySmall?.copyWith(
+                            fontSize: 18,
+                            letterSpacing: -0.5,
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
                       ),
-                    )),
+                    ),
                     if (desktop)
                       _SidebarHeaderButton(
                         svgAsset: 'assets/images/menu-02.svg',
@@ -608,10 +615,11 @@ class _SidebarHeaderButton extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: selected
-              ? nomad.accent.withValues(alpha: 0.18)
-              : Colors.transparent,
+          color: selected ? nomad.surfaceSecondary : Colors.transparent,
           borderRadius: BorderRadius.circular(NomadRadii.control),
+          border: Border.all(
+            color: selected ? nomad.border : Colors.transparent,
+          ),
         ),
         child: Center(
           child: SvgPicture.asset(
@@ -676,15 +684,11 @@ class _SidebarAction extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: selected
-              ? (desktop
-                  ? nomad.textPrimary.withValues(alpha: 0.08)
-                  : nomad.accent.withValues(alpha: 0.18))
+              ? (desktop ? nomad.surfaceSecondary : nomad.surface)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(NomadRadii.control),
           border: Border.all(
-            color: selected && !desktop
-                ? nomad.borderStrong
-                : Colors.transparent,
+            color: selected ? nomad.border : Colors.transparent,
           ),
         ),
         child: desktop
@@ -703,7 +707,11 @@ class _SidebarAction extends StatelessWidget {
                     height: 44,
                     decoration: BoxDecoration(
                       color: nomad.surface,
-                      shape: BoxShape.circle,
+                      borderRadius:
+                          BorderRadius.circular(NomadRadii.control),
+                      border: Border.all(
+                        color: selected ? nomad.borderStrong : nomad.border,
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: glyph,

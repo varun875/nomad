@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:background_downloader/background_downloader.dart';
 
@@ -80,14 +81,10 @@ class DownloadNotificationService {
   }
 
   static void _startLiveActivity(String modelName, int totalBytes) {
-    try {
-      _liveActivityChannel.invokeMethod('start', {
-        'modelName': modelName,
-        'totalBytes': totalBytes,
-      });
-    } catch (e) {
-      print('Failed to start Live Activity: $e');
-    }
+    _invoke('start', {
+      'modelName': modelName,
+      'totalBytes': totalBytes,
+    });
   }
 
   static void _updateLiveActivity(
@@ -96,24 +93,33 @@ class DownloadNotificationService {
     int totalBytes,
     double speed,
   ) {
-    try {
-      _liveActivityChannel.invokeMethod('update', {
-        'progress': progress,
-        'downloadedBytes': downloadedBytes,
-        'totalBytes': totalBytes,
-        'speed': speed,
-      });
-    } catch (e) {
-      print('Failed to update Live Activity: $e');
-    }
+    _invoke('update', {
+      'progress': progress,
+      'downloadedBytes': downloadedBytes,
+      'totalBytes': totalBytes,
+      'speed': speed,
+    });
   }
 
   static void _endActivity() {
-    try {
-      _liveActivityChannel.invokeMethod('end');
-    } catch (e) {
-      print('Failed to end Live Activity: $e');
-    }
     _activeModelId = null;
+    // Live Activities are an iOS surface. Android has no handler for this
+    // channel, and invokeMethod reports that as a future error the old
+    // try/catch never saw, so every finished download logged
+    // MissingPluginException.
+    if (!Platform.isIOS) return;
+    _invoke('end');
+  }
+
+  /// invokeMethod completes later, so a missing plugin is an asynchronous
+  /// error. Catch it on the future or it escapes as an unhandled exception.
+  static void _invoke(String method, [Map<String, Object>? arguments]) {
+    unawaited(() async {
+      try {
+        await _liveActivityChannel.invokeMethod<void>(method, arguments);
+      } catch (error) {
+        debugPrint('Live Activity $method failed: $error');
+      }
+    }());
   }
 }

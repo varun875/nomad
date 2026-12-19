@@ -2,48 +2,53 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Standard corner radii for content surfaces and controls. Pill shapes are
-/// reserved for compact controls, not cards or text inputs.
+/// Corner radii for content surfaces and controls.
+///
+/// The scale is deliberately tight: large soft cards were replaced with
+/// crisp 16pt surfaces separated by hairline borders. Pills stay available
+/// through [NomadRadii.pill] for compact controls that read better fully round.
 class NomadRadii {
-  static const double dialog = 28.0;
-  static const double sheet = 30.0;
-  static const double menu = 20.0;
-  static const double snackBar = 18.0;
-  static const double card = 24.0;
-  static const double control = 16.0;
+  static const double dialog = 18.0;
+  static const double sheet = 22.0;
+  static const double menu = 14.0;
+  static const double snackBar = 12.0;
+  static const double card = 16.0;
+  static const double control = 12.0;
+  static const double chip = 9.0;
+  static const double pill = 999.0;
 }
 
 class NomadColors {
   // Light theme
-  static const lightBackground = Color(0xFFF8F8F8);
+  static const lightBackground = Color(0xFFF6F6F7);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightSurfaceSecondary = Color(0x33CBCBCB);
-  static const lightBorder = Color(0x0D000000);
-  static const lightBorderStrong = Color(0x26000000);
-  static const lightText = Color(0xFF0B0F0D);
-  static const lightTextSecondary = Color(0x80000000);
-  static const lightTextTertiary = Color(0x4D000000);
-  static const lightOverlay = Color(0xB3FFFFFF);
-  static const lightAccent = Color(0xFF7DFFCD);
-  static const lightAccentWarm = Color(0xFFE8A0BF);
+  static const lightSurfaceSecondary = Color(0xFFEFEFF1);
+  static const lightBorder = Color(0xFFE5E5E9);
+  static const lightBorderStrong = Color(0xFFD2D2D8);
+  static const lightText = Color(0xFF101013);
+  static const lightTextSecondary = Color(0xFF62626A);
+  static const lightTextTertiary = Color(0xFF97979F);
+  static const lightOverlay = Color(0xF2FFFFFF);
+  static const lightAccent = Color(0xFF10B981);
+  static const lightAccentWarm = Color(0xFFDB2777);
 
   // Dark theme
-  static const darkBackground = Color(0xFF080B09);
-  static const darkSurface = Color(0xE6121613);
-  static const darkSurfaceSecondary = Color(0x1AFFFFFF);
-  static const darkBorder = Color(0x14FFFFFF);
-  static const darkBorderStrong = Color(0x33FFFFFF);
-  static const darkText = Color(0xFFF7FFF9);
-  static const darkTextSecondary = Color(0x8CFFFFFF);
-  static const darkTextTertiary = Color(0x52FFFFFF);
-  static const darkOverlay = Color(0xB3000000);
-  static const darkAccent = Color(0xFF7DFFCD);
-  static const darkAccentWarm = Color(0xFFD48FAB);
+  static const darkBackground = Color(0xFF09090B);
+  static const darkSurface = Color(0xFF141417);
+  static const darkSurfaceSecondary = Color(0xFF1C1C21);
+  static const darkBorder = Color(0xFF26262C);
+  static const darkBorderStrong = Color(0xFF3A3A43);
+  static const darkText = Color(0xFFF5F5F7);
+  static const darkTextSecondary = Color(0xFFA1A1AA);
+  static const darkTextTertiary = Color(0xFF70707A);
+  static const darkOverlay = Color(0xCC000000);
+  static const darkAccent = Color(0xFF34D399);
+  static const darkAccentWarm = Color(0xFFF472B6);
 
   // Semantic colors (same in both themes)
-  static const error = Color(0xFFFF3B30);
-  static const success = Color(0xFF34C759);
-  static const warning = Color(0xFFFF9500);
+  static const error = Color(0xFFE5484D);
+  static const success = Color(0xFF30A46C);
+  static const warning = Color(0xFFF5A524);
 }
 
 class NomadTheme {
@@ -85,101 +90,115 @@ class NomadTheme {
     final background = colors.background;
     final surface = colors.surface;
     final border = colors.border;
+    final accent = colors.accent;
 
     final baseTextTheme = GoogleFonts.instrumentSansTextTheme(
       isLight ? Typography.blackMountainView : Typography.whiteMountainView,
     );
 
+    // Tighter tracking and a slightly smaller scale than the previous theme:
+    // headings read as one confident line instead of a poster.
     final textTheme = baseTextTheme.copyWith(
       displayLarge: baseTextTheme.displayLarge?.copyWith(
         color: textPrimary,
-        fontSize: 34,
+        fontSize: 32,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0,
-        height: 1.15,
+        letterSpacing: -0.8,
+        height: 1.12,
       ),
       displayMedium: baseTextTheme.displayMedium?.copyWith(
         color: textPrimary,
-        fontSize: 28,
+        fontSize: 26,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0,
-        height: 1.2,
+        letterSpacing: -0.6,
+        height: 1.16,
       ),
       displaySmall: baseTextTheme.displaySmall?.copyWith(
         color: textPrimary,
-        fontSize: 24,
+        fontSize: 22,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0,
-        height: 1.25,
+        letterSpacing: -0.4,
+        height: 1.22,
       ),
       headlineLarge: baseTextTheme.headlineLarge?.copyWith(
         color: textPrimary,
-        fontSize: 22,
+        fontSize: 20,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0,
-        height: 1.3,
+        letterSpacing: -0.3,
+        height: 1.28,
       ),
       headlineMedium: baseTextTheme.headlineMedium?.copyWith(
         color: textPrimary,
-        fontSize: 18,
+        fontSize: 17,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0,
-        height: 1.35,
+        letterSpacing: -0.2,
+        height: 1.32,
       ),
       headlineSmall: baseTextTheme.headlineSmall?.copyWith(
         color: textPrimary,
-        fontSize: 16,
+        fontSize: 15.5,
         fontWeight: FontWeight.w600,
-        height: 1.4,
+        letterSpacing: -0.1,
+        height: 1.38,
       ),
       titleLarge: baseTextTheme.titleLarge?.copyWith(
         color: textPrimary,
-        fontSize: 17,
+        fontSize: 16,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0,
+        letterSpacing: -0.1,
       ),
       titleMedium: baseTextTheme.titleMedium?.copyWith(
         color: textPrimary,
-        fontSize: 15,
+        fontSize: 14.5,
         fontWeight: FontWeight.w600,
       ),
       titleSmall: baseTextTheme.titleSmall?.copyWith(
         color: textPrimary,
+        fontSize: 13,
         fontWeight: FontWeight.w600,
       ),
       bodyLarge: baseTextTheme.bodyLarge?.copyWith(
         color: textPrimary,
-        fontSize: 17,
+        fontSize: 16,
         fontWeight: FontWeight.w400,
         height: 1.5,
-        letterSpacing: 0,
+        letterSpacing: -0.1,
       ),
       bodyMedium: baseTextTheme.bodyMedium?.copyWith(
         color: textPrimary,
-        fontSize: 15,
+        fontSize: 14.5,
         fontWeight: FontWeight.w400,
-        height: 1.5,
-        letterSpacing: 0,
+        height: 1.55,
+        letterSpacing: -0.1,
       ),
       bodySmall: baseTextTheme.bodySmall?.copyWith(
         color: textSecondary,
-        fontSize: 13,
+        fontSize: 12.5,
         fontWeight: FontWeight.w400,
-        height: 1.4,
+        height: 1.45,
       ),
       labelLarge: baseTextTheme.labelLarge?.copyWith(
         color: textSecondary,
         fontSize: 12,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.1,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.2,
       ),
       labelMedium: baseTextTheme.labelMedium?.copyWith(
         color: textSecondary,
         fontSize: 11,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.1,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.4,
+      ),
+      labelSmall: baseTextTheme.labelSmall?.copyWith(
+        color: textSecondary,
+        fontSize: 10.5,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.5,
       ),
     );
+
+    final radiusCard = BorderRadius.circular(NomadRadii.card);
+    final radiusControl = BorderRadius.circular(NomadRadii.control);
 
     return ThemeData(
       useMaterial3: true,
@@ -231,33 +250,38 @@ class NomadTheme {
       cardTheme: CardThemeData(
         elevation: 0,
         color: surface,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(NomadRadii.card),
-          side: BorderSide(color: border.withValues(alpha: 0.5)),
+          borderRadius: radiusCard,
+          side: BorderSide(color: border),
         ),
       ),
+      dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
+      iconTheme: IconThemeData(color: textPrimary, size: 22),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(NomadRadii.control),
-          borderSide: BorderSide.none,
+          borderRadius: radiusControl,
+          borderSide: BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(NomadRadii.control),
-          borderSide: BorderSide(color: border.withValues(alpha: 0.5)),
+          borderRadius: radiusControl,
+          borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(NomadRadii.control),
+          borderRadius: radiusControl,
           borderSide: BorderSide(color: textPrimary, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
+        errorBorder: OutlineInputBorder(
+          borderRadius: radiusControl,
+          borderSide: const BorderSide(color: NomadColors.error),
         ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         hintStyle: GoogleFonts.instrumentSans(
           color: textSecondary,
-          fontSize: 16,
+          fontSize: 15,
           fontWeight: FontWeight.w400,
         ),
       ),
@@ -265,65 +289,142 @@ class NomadTheme {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        indicatorColor: surface,
+        height: 64,
+        indicatorColor: textPrimary.withValues(alpha: 0.06),
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(NomadRadii.chip),
+        ),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return IconThemeData(color: textPrimary, size: 24);
+            return IconThemeData(color: textPrimary, size: 22);
           }
-          return IconThemeData(color: textSecondary, size: 24);
+          return IconThemeData(color: textSecondary, size: 22);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return GoogleFonts.instrumentSans(
-              color: textPrimary,
-              fontSize: 11,
-              fontWeight: FontWeight.w400,
-            );
-          }
+          final selected = states.contains(WidgetState.selected);
           return GoogleFonts.instrumentSans(
-            color: textSecondary,
+            color: selected ? textPrimary : textSecondary,
             fontSize: 11,
-            fontWeight: FontWeight.w400,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            letterSpacing: 0.1,
           );
         }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: Colors.transparent,
+        indicatorColor: textPrimary.withValues(alpha: 0.06),
+        selectedIconTheme: IconThemeData(color: textPrimary, size: 22),
+        unselectedIconTheme: IconThemeData(color: textSecondary, size: 22),
+        selectedLabelTextStyle: textTheme.labelLarge?.copyWith(
+          color: textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelTextStyle: textTheme.labelLarge,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: textPrimary,
           foregroundColor: background,
-          minimumSize: const Size(double.infinity, 54),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(NomadRadii.control),
-          ),
+          minimumSize: const Size(double.infinity, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          shape: RoundedRectangleBorder(borderRadius: radiusControl),
           textStyle: GoogleFonts.instrumentSans(
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
           ),
           elevation: 0,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: textPrimary,
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          side: BorderSide(color: border),
+          shape: RoundedRectangleBorder(borderRadius: radiusControl),
+          textStyle: GoogleFonts.instrumentSans(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: textPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: radiusControl),
           textStyle: GoogleFonts.instrumentSans(
-            fontSize: 16,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
           ),
         ),
       ),
-      dividerTheme: DividerThemeData(color: border, thickness: 0.5, space: 0.5),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          foregroundColor: textPrimary,
+          minimumSize: const Size(40, 40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(NomadRadii.chip),
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        selectedColor: accent.withValues(alpha: 0.16),
+        side: BorderSide(color: border),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(NomadRadii.control),
+        ),
+        labelStyle: textTheme.bodySmall?.copyWith(color: textPrimary),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? background : surface),
+        trackColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? textPrimary : colors.borderStrong),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? textPrimary
+                : colors.borderStrong),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: textPrimary,
+        inactiveTrackColor: border,
+        thumbColor: textPrimary,
+        overlayColor: textPrimary.withValues(alpha: 0.08),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: textPrimary,
+        linearTrackColor: border,
+        circularTrackColor: border,
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? accent : textSecondary),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        side: BorderSide(color: border),
+        fillColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? textPrimary : null),
+      ),
       dialogTheme: DialogThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(NomadRadii.dialog),
+          side: BorderSide(color: border),
         ),
+        titleTextStyle: textTheme.headlineMedium,
+        contentTextStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius:
               BorderRadius.vertical(top: Radius.circular(NomadRadii.sheet)),
@@ -335,19 +436,40 @@ class NomadTheme {
         elevation: 8,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(NomadRadii.menu),
+          side: BorderSide(color: border),
         ),
+        textStyle: textTheme.bodyMedium,
       ),
       listTileTheme: const ListTileThemeData(
-        contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        minVerticalPadding: 12,
+        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        minVerticalPadding: 10,
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: textPrimary.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        textStyle: TextStyle(
+          color: background,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: surface,
+        elevation: 6,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(NomadRadii.snackBar),
+          side: BorderSide(color: border),
         ),
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: textPrimary),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: textPrimary,
+        selectionColor: accent.withValues(alpha: 0.24),
+        selectionHandleColor: accent,
       ),
       extensions: [colors],
     );

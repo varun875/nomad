@@ -720,7 +720,7 @@ class _NomadAuraBackgroundState extends State<NomadAuraBackground> {
     _startedAt = DateTime.now();
     // Skip the continuous full-screen repaint loop on low-end devices; the
     // aura simply renders once in its starting position there.
-    if (!PerformanceService.instance.isConstrained) {
+    if (!PerformanceService.instance.keepFrameStill) {
       _timer = Timer.periodic(const Duration(milliseconds: 83), (_) {
         if (!mounted) return;
         final elapsedMs = DateTime.now().difference(_startedAt!).inMilliseconds;

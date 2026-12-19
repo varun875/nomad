@@ -55,7 +55,7 @@ class DesktopGpuService {
   /// The sidecar release URL for the pinned native tag.
   static String cudaSidecarUrl() =>
       'https://github.com/leehack/llamadart-native/releases/download/'
-      '\$llamaCppTag/llamadart-native-\$cudaArchiveKey-\$llamaCppTag.tar.gz';
+      '$llamaCppTag/llamadart-native-$cudaArchiveKey-$llamaCppTag.tar.gz';
 
   /// Advertised download size from the release server, so the Settings
   /// prompt can show the real cost before anything is fetched.
@@ -86,8 +86,8 @@ class DesktopGpuService {
     var dir = Directory.current;
     for (var i = 0; i < 4; i++) {
       final cache = Directory(
-        '\${dir.path}\${Platform.pathSeparator}.dart_tool\${Platform.pathSeparator}'
-        'llamadart\${Platform.pathSeparator}native_bundles_v2',
+        '${dir.path}${Platform.pathSeparator}.dart_tool${Platform.pathSeparator}'
+        'llamadart${Platform.pathSeparator}native_bundles_v2',
       );
       if (cache.existsSync()) dirs.add(cache);
       final parent = dir.parent;
@@ -102,40 +102,12 @@ class DesktopGpuService {
     if (!Platform.isWindows) return false;
     for (final dir in candidateModuleDirs()) {
       if (File(
-        '\${dir.path}\${Platform.pathSeparator}ggml-cuda.dll',
+        '${dir.path}${Platform.pathSeparator}ggml-cuda.dll',
       ).existsSync()) {
         return true;
       }
     }
     return false;
-  }
-
-  /// True when a ggml device reports an NVIDIA GPU. Vulkan device names
-  /// embed the adapter name, e.g. "Vulkan0 (NVIDIA GeForce RTX 4050)".
-  /// Reuses the live engine when one exists, else probes with a temporary
-  /// one that is disposed immediately.
-  static Future<bool> detectNvidiaGpu({LlamaEngine? engine}) async {
-    if (!Platform.isWindows) return false;
-    if (engine != null) return _probeNvidia(engine);
-    final probe = LlamaEngine(LlamaBackend());
-    try {
-      return await _probeNvidia(probe);
-    } finally {
-      try {
-        await probe.dispose();
-      } catch (_) {
-        // A probe that fails to dispose must not break Settings.
-      }
-    }
-  }
-
-  static Future<bool> _probeNvidia(LlamaEngine engine) async {
-    try {
-      final devices = await engine.listGpuDevices();
-      return devices.any((d) => d.name.toLowerCase().contains('nvidia'));
-    } catch (_) {
-      return false;
-    }
   }
 
   /// Downloads the pinned sidecar, verifies its SHA-256, then extracts it
@@ -160,14 +132,14 @@ class DesktopGpuService {
       final response = await request.close();
       if (response.statusCode != 200) {
         throw FileSystemException(
-          'CUDA sidecar download failed (HTTP \${response.statusCode}).',
+          'CUDA sidecar download failed (HTTP ${response.statusCode}).',
           url,
         );
       }
       final total = response.contentLength > 0 ? response.contentLength : null;
       final tempDir = await Directory.systemTemp.createTemp('nomad-cuda');
       final archiveFile = File(
-        '\${tempDir.path}\${Platform.pathSeparator}sidecar.tar.gz',
+        '${tempDir.path}${Platform.pathSeparator}sidecar.tar.gz',
       );
       final sink = archiveFile.openWrite();
       var received = 0;
@@ -202,7 +174,7 @@ class DesktopGpuService {
       if (result.exitCode != 0) {
         throw FileSystemException(
           'Extracting the CUDA sidecar failed: '
-          '\${(result.stderr as String?)?.toString() ?? result.exitCode}',
+          '${(result.stderr as String?)?.toString() ?? result.exitCode}',
           targetDir.path,
         );
       }
@@ -219,7 +191,7 @@ class DesktopGpuService {
   static bool _isWritableDirectory(Directory dir) {
     try {
       final probe = File(
-        '\${dir.path}\${Platform.pathSeparator}.nomad_write_probe',
+        '${dir.path}${Platform.pathSeparator}.nomad_write_probe',
       );
       probe.writeAsStringSync('x');
       probe.deleteSync();

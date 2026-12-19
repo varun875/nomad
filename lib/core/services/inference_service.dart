@@ -550,15 +550,18 @@ class InferenceService {
           rethrow;
         }
         Log.d('Inference',
-            'VRAM fit refused the load; falling back to CPU (${error.toString()}).');
+            'VRAM fit refused ${attempt.backend.name}; trying the next backend (${error.toString()}).');
       } catch (error) {
         lastError = error;
-        if (isLast || attempt.backend != GpuBackend.cuda) {
+        // Vulkan and the default backend fail closed too: a missing driver
+        // or a rejected fit must still reach the plain CPU attempt. Stopping
+        // at the first non-CUDA error left desktop loads with no fallback.
+        if (isLast) {
           await prefs.setInt(loadCrashGuardKey, loadCrashes);
           rethrow;
         }
         Log.d('Inference',
-            'CUDA load failed; falling back to Vulkan (${error.toString()}).');
+            '${attempt.backend.name} load failed; trying the next backend (${error.toString()}).');
       }
     }
     // Unreachable while attempts is non-empty, but the analyzer still needs
@@ -664,8 +667,8 @@ class InferenceService {
         temp: temp,
         maxTokens: 4096,
         stopSequences: stopSequences,
-        streamBatchTokenThreshold: 8,
-        streamBatchByteThreshold: 512,
+        streamBatchTokenThreshold: 4,
+        streamBatchByteThreshold: 128,
         reusePromptPrefix: true,
         penalty: 1.0,
       );
@@ -688,6 +691,23 @@ class InferenceService {
     } catch (e) {
       return null;
     }
+  }
+
+  /// Decode speed after the first token. The engine's duration starts when
+  /// prompt ingestion starts, so dividing completion tokens by that whole
+  /// span folds the prefill wait into the number and a short reply looks
+  /// like a fraction of a token per second.
+  static double? computeDecodeTokPerSec({
+    required int completionTokens,
+    required Duration? duration,
+    required Duration? timeToFirstToken,
+  }) {
+    if (completionTokens <= 0 || duration == null) return null;
+    final totalMs = duration.inMilliseconds;
+    final ttftMs = timeToFirstToken?.inMilliseconds ?? 0;
+    final decodeMs = totalMs - ttftMs;
+    if (decodeMs < 50) return null;
+    return completionTokens / (decodeMs / 1000.0);
   }
 
   /// Retain the newest conversation turns whose content fits within
@@ -880,8 +900,8 @@ class InferenceService {
         // devices spends more time marshalling and rebuilding the UI than
         // generating text. Small batches keep streaming visibly "live" while
         // dramatically cutting per-token overhead.
-        streamBatchTokenThreshold: lowEnd ? 10 : (constrained ? 8 : 6),
-        streamBatchByteThreshold: lowEnd ? 512 : (constrained ? 384 : 256),
+        streamBatchTokenThreshold: lowEnd ? 4 : (constrained ? 4 : 2),
+        streamBatchByteThreshold: lowEnd ? 128 : (constrained ? 128 : 64),
         reusePromptPrefix: true,
         penalty: 1.0,
         // Phone models (Qwen, LFM) think by default. Those tokens are not
@@ -967,21 +987,24 @@ class InferenceService {
         // character estimate, and logging them makes Vulkan vs CUDA
         // comparable on real hardware.
         final usage = lastUsage;
-        if (usage != null &&
-            usage.completionTokens > 0 &&
-            usage.duration != null &&
-            usage.duration!.inMilliseconds > 0) {
-          final usageTokPerSec =
-              usage.completionTokens / (usage.duration!.inMilliseconds / 1000.0);
-          _lastOutputTokPerSec = usageTokPerSec;
+        final decodeTokPerSec = usage == null
+            ? null
+            : computeDecodeTokPerSec(
+                completionTokens: usage.completionTokens,
+                duration: usage.duration,
+                timeToFirstToken: usage.timeToFirstToken,
+              );
+        if (usage != null && decodeTokPerSec != null) {
+          final totalMs = usage.duration!.inMilliseconds;
+          final ttftMs = usage.timeToFirstToken?.inMilliseconds ?? 0;
+          _lastOutputTokPerSec = decodeTokPerSec;
           _lastOutputTokens = usage.completionTokens;
           usedBackendUsage = true;
           Log.d(
             'Inference',
-            'perf: ${usageTokPerSec.toStringAsFixed(1)} tok/s '
-                '(${usage.completionTokens} tok in '
-                '${usage.duration!.inMilliseconds}ms, '
-                'ttft=${usage.timeToFirstToken?.inMilliseconds ?? -1}ms)',
+            'perf: ${decodeTokPerSec.toStringAsFixed(1)} tok/s '
+                '(${usage.completionTokens} tok in ${totalMs - ttftMs}ms decode, '
+                'ttft=${ttftMs}ms)',
           );
         }
 

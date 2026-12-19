@@ -2,6 +2,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nomad/core/services/inference_service.dart';
 
 void main() {
+  group('InferenceService.computeDecodeTokPerSec', () {
+    test('drops the prefill wait from a short reply', () {
+      final speed = InferenceService.computeDecodeTokPerSec(
+        completionTokens: 14,
+        duration: const Duration(milliseconds: 30344),
+        timeToFirstToken: const Duration(milliseconds: 28641),
+      );
+      expect(speed, closeTo(8.2, 0.1));
+    });
+
+    test('uses the whole duration when the first-token time is missing', () {
+      final speed = InferenceService.computeDecodeTokPerSec(
+        completionTokens: 10,
+        duration: const Duration(seconds: 2),
+        timeToFirstToken: null,
+      );
+      expect(speed, 5);
+    });
+
+    test('returns null when decode time is too small to measure', () {
+      expect(
+        InferenceService.computeDecodeTokPerSec(
+          completionTokens: 4,
+          duration: const Duration(milliseconds: 1000),
+          timeToFirstToken: const Duration(milliseconds: 980),
+        ),
+        isNull,
+      );
+    });
+  });
+
   group('InferenceService.trimHistoryForContext', () {
     List<Map<String, String>> turns(int n) => [
           for (var i = 0; i < n; i++)

@@ -8,7 +8,7 @@ import 'package:llamadart/llamadart.dart';
 const _modelNames = <String, String>{
   'nomad-lite-qwen-3.5-0.8b': 'Nomad Lite',
   'nomad-steady-lfm3-2b': 'Nomad Steady',
-  'nomad-smart-gemma4-e4b': 'Nomad Smart',
+  'nomad-smart-nanbeige43-3b': 'Nomad Smart',
   'nomad-pro-bonsai25-27b': 'Nomad Pro',
 };
 

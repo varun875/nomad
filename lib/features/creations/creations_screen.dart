@@ -644,7 +644,7 @@ class _CreationsScreenState extends ConsumerState<CreationsScreen> {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: nomad.surface,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(NomadRadii.card),
           border: Border.all(color: nomad.border, width: 1),
         ),
         child: Column(
@@ -656,8 +656,9 @@ class _CreationsScreenState extends ConsumerState<CreationsScreen> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: nomad.textPrimary.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(999),
+                    color: nomad.surfaceSecondary,
+                    borderRadius: BorderRadius.circular(NomadRadii.control),
+                    border: Border.all(color: nomad.border),
                   ),
                   child: Icon(
                     Icons.memory,
@@ -692,7 +693,7 @@ class _CreationsScreenState extends ConsumerState<CreationsScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 decoration: BoxDecoration(
                   color: nomad.textPrimary,
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(NomadRadii.control),
                 ),
                 child: Center(
                   child: Text(
@@ -743,7 +744,7 @@ class _CreationsScreenState extends ConsumerState<CreationsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: isSelected ? nomad.textPrimary : Colors.transparent,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(NomadRadii.control),
               border: Border.all(
                 color: isSelected ? nomad.textPrimary : nomad.border,
                 width: 1,

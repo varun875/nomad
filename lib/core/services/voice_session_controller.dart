@@ -7,8 +7,8 @@ import '../utils/live_transcript.dart';
 import '../utils/speech_text.dart';
 import 'assistant_platform_service.dart';
 import 'audio_capture_service.dart';
+import 'local_voice_models.dart';
 import 'speech_input_service.dart';
-import 'tts_service.dart';
 
 enum VoicePhase {
   idle,
@@ -44,10 +44,13 @@ typedef VoiceRequestHandler = Future<void> Function(
 
 final voiceSessionProvider = Provider<VoiceSessionController>((ref) {
   final controller = VoiceSessionController(
-    input: SystemSpeechInput(),
-    output: TtsService(),
+    input: OnDeviceVoice.input(),
+    output: OnDeviceVoice.output(),
     platform: ref.watch(assistantPlatformProvider),
     capture: DeviceAudioCapture(),
+    localRecognizer: OnDeviceVoice.active,
+    recognizerReadyTimeout: OnDeviceVoice.recognizerReadyTimeout,
+    speakerReadyTimeout: OnDeviceVoice.speakerReadyTimeout,
   );
   ref.onDispose(controller.dispose);
   return controller;
@@ -67,6 +70,9 @@ class VoiceSessionController extends ChangeNotifier {
     this.restartDelay = const Duration(milliseconds: 400),
     this.startTimeout = const Duration(seconds: 6),
     this.silenceHold = const Duration(milliseconds: 1500),
+    this.localRecognizer = false,
+    this.recognizerReadyTimeout = const Duration(seconds: 45),
+    this.speakerReadyTimeout = const Duration(seconds: 12),
   })  : _input = input,
         _output = output,
         _platform = platform,
@@ -78,8 +84,11 @@ class VoiceSessionController extends ChangeNotifier {
     });
   }
 
-  final SpeechInput _input;
-  final SpeechOutput _output;
+  SpeechInput _input;
+  SpeechOutput _output;
+  bool localRecognizer;
+  Duration recognizerReadyTimeout;
+  Duration speakerReadyTimeout;
   final AssistantPlatformService _platform;
   final AudioCapture? _capture;
   final Duration finalResultWait;
@@ -118,6 +127,14 @@ class VoiceSessionController extends ChangeNotifier {
   int _listenId = 0;
   int _emptyAttempts = 0;
   int _transientAttempts = 0;
+
+  /// This listen call produced words. An empty close before that is the
+  /// recognizer shutting the mic, not the user staying silent.
+  bool _heardPartial = false;
+
+  /// Consecutive closes that happened before any words. Bounded so a
+  /// recognizer that never stays open cannot restart forever.
+  int _prematureCloses = 0;
   Completer<void>? _turnDone;
   Future<void> _audioOperations = Future.value();
   Timer? _restartTimer;
@@ -211,6 +228,8 @@ class VoiceSessionController extends ChangeNotifier {
     _transcript = '';
     _emptyAttempts = 0;
     _transientAttempts = 0;
+    _prematureCloses = 0;
+    _heardPartial = false;
     _changed();
     final epoch = _epoch;
 
@@ -233,12 +252,12 @@ class VoiceSessionController extends ChangeNotifier {
           throw const VoiceSessionException(VoiceIssue.permission);
         }
       } else {
-        if (!await _platform.isSpeechRecognitionAvailable()) {
+        if (!localRecognizer &&
+            !await _platform.isSpeechRecognitionAvailable()) {
           throw const VoiceSessionException(VoiceIssue.recognizerUnavailable);
         }
         if (!_current(epoch)) return;
-        final available =
-            await _input.initialize().timeout(const Duration(seconds: 45));
+        final available = await _input.initialize().timeout(recognizerReadyTimeout);
         if (!_current(epoch)) return;
         if (!available) {
           final permission = await _input.hasPermission;
@@ -250,22 +269,30 @@ class VoiceSessionController extends ChangeNotifier {
       }
       final canSpeak = await _output
           .initialize(localeId: localeId)
-          .timeout(const Duration(seconds: 12));
+          .timeout(speakerReadyTimeout);
       if (!_current(epoch)) return;
       if (!canSpeak) {
         throw const VoiceSessionException(VoiceIssue.speakerUnavailable);
       }
-      final focused = await _withAudio(() async {
-        if (!_current(epoch)) return false;
-        return _platform
-            .requestAudioFocus()
-            .timeout(const Duration(seconds: 4));
-      });
-      if (!_current(epoch)) return;
-      if (!focused) {
-        throw const VoiceSessionException(VoiceIssue.audioBusy);
+      // Exclusive focus makes the on-device recorder pause about a second
+      // after it opens. The system recognizer still needs that focus, and the
+      // speaker route, so a headset cannot take its microphone.
+      if (!localRecognizer) {
+        final focused = await _withAudio(() async {
+          if (!_current(epoch)) return false;
+          return _platform
+              .requestAudioFocus()
+              .timeout(const Duration(seconds: 4));
+        });
+        if (!_current(epoch)) return;
+        if (!focused) {
+          throw const VoiceSessionException(VoiceIssue.audioBusy);
+        }
+        await _platform.setPhoneOnlyAudio(true);
+      } else {
+        await _platform.releaseAudioFocus();
+        await _platform.setPhoneOnlyAudio(false);
       }
-      await _platform.setPhoneOnlyAudio(true);
       if (!_current(epoch)) return;
       if (initialPrompt != null && initialPrompt.trim().isNotEmpty) {
         _transcript = initialPrompt.trim();
@@ -290,6 +317,7 @@ class VoiceSessionController extends ChangeNotifier {
     final id = ++_listenId;
     _cancelTimers();
     _phase = VoicePhase.starting;
+    _heardPartial = false;
     _transcript = '';
     _lastAudioPath = null;
     soundLevel.value = -50;
@@ -338,6 +366,8 @@ class VoiceSessionController extends ChangeNotifier {
         _sessionTimer = Timer(const Duration(seconds: 50), () {
           if (_accepts(epoch, id)) _finishListening(epoch, id);
         });
+        if (localRecognizer) await _platform.setPhoneOnlyAudio(false);
+        if (!_current(epoch) || id != _listenId) return;
         await _input
             .listen(
               localeId: _localeId,
@@ -424,7 +454,7 @@ class VoiceSessionController extends ChangeNotifier {
       // words Samsung is about to deliver, so the turn looks like silence.
       _finishListening(epoch, id, alreadyClosed: true);
     } else if (status == 'done') {
-      _completeRecognition(epoch, id);
+      _completeRecognition(epoch, id, countEmpty: _heardPartial);
     }
   }
 
@@ -433,13 +463,22 @@ class VoiceSessionController extends ChangeNotifier {
     _startTimer?.cancel();
     if (phase == VoicePhase.starting) _phase = VoicePhase.listening;
     _transcript = mergePartialTranscript(_transcript, text);
-    if (_transcript.isNotEmpty) _emptyAttempts = 0;
+    if (_transcript.isNotEmpty) {
+      _emptyAttempts = 0;
+      _prematureCloses = 0;
+      _heardPartial = true;
+    }
     _changed();
     _silenceTimer?.cancel();
     // Identical final/partial text must still finish the turn exactly once.
     if (isFinal) {
-      _completeRecognition(epoch, id);
-    } else if (_transcript.isNotEmpty && phase != VoicePhase.processing) {
+      _completeRecognition(epoch, id, countEmpty: _heardPartial);
+    } else if (!localRecognizer &&
+        _transcript.isNotEmpty &&
+        phase != VoicePhase.processing) {
+      // The on-device listener ends the turn from its own pause. A partial
+      // must not start the one-second timer, or the next refresh cuts the
+      // user off while they are still talking.
       _silenceTimer = Timer(silenceWait, () => _finishListening(epoch, id));
     }
   }
@@ -477,7 +516,32 @@ class VoiceSessionController extends ChangeNotifier {
       }));
       return;
     }
-    _finalTimer = Timer(finalResultWait, () => _completeRecognition(epoch, id));
+    // Moonshine returns the sentence from stop() itself, and that decode can
+    // take longer than the system recognizer's trailing-result window.
+    if (localRecognizer) {
+      if (alreadyClosed) {
+        _completeRecognition(epoch, id, countEmpty: _heardPartial);
+        return;
+      }
+      unawaited(_withAudio(() async {
+        try {
+          if (_accepts(epoch, id)) {
+            await _input.stop().timeout(const Duration(seconds: 20));
+          }
+        } catch (error) {
+          if (_accepts(epoch, id)) _fail(VoiceIssue.audioBusy);
+          return;
+        }
+        if (_accepts(epoch, id)) {
+          _completeRecognition(epoch, id, countEmpty: _heardPartial);
+        }
+      }));
+      return;
+    }
+    _finalTimer = Timer(
+      finalResultWait,
+      () => _completeRecognition(epoch, id, countEmpty: _heardPartial),
+    );
     if (alreadyClosed) return;
     unawaited(_withAudio(() async {
       if (_accepts(epoch, id)) {
@@ -490,14 +554,27 @@ class VoiceSessionController extends ChangeNotifier {
 
   void finishListening() => _finishListening(_epoch, _listenId);
 
-  void _completeRecognition(int epoch, int id) {
+  void _completeRecognition(int epoch, int id, {bool countEmpty = false}) {
     if (!_accepts(epoch, id)) return;
     _listenArmed = false;
     ++_listenId;
     _cancelTimers();
     if (_transcript.trim().isNotEmpty) {
       _launchTurn(epoch);
-    } else if (++_emptyAttempts <= 2) {
+      return;
+    }
+    // error_no_match is a real silence. An empty close before any partial
+    // is the recognizer dropping the mic, and must not spend a no-speech
+    // strike or the session pauses before the user can talk.
+    if (!countEmpty && !_heardPartial) {
+      if (++_prematureCloses >= 8) {
+        _fail(VoiceIssue.audioBusy);
+        return;
+      }
+      _scheduleListen(epoch);
+      return;
+    }
+    if (++_emptyAttempts <= 2) {
       _scheduleListen(epoch);
     } else {
       _issue = VoiceIssue.noSpeech;
@@ -508,7 +585,7 @@ class VoiceSessionController extends ChangeNotifier {
   void _onError(int epoch, int id, String code) {
     if (!_accepts(epoch, id)) return;
     if (code == 'error_no_match' || code == 'error_speech_timeout') {
-      _completeRecognition(epoch, id);
+      _completeRecognition(epoch, id, countEmpty: true);
       return;
     }
     if ((code == 'error_busy' ||
@@ -560,6 +637,7 @@ class VoiceSessionController extends ChangeNotifier {
     // every later hiccup immediately paused the session as no-speech.
     _emptyAttempts = 0;
     _transientAttempts = 0;
+    _prematureCloses = 0;
     _lastHeard = text;
     _lastAudioPath = audioPath;
     _phase = VoicePhase.thinking;
@@ -586,6 +664,8 @@ class VoiceSessionController extends ChangeNotifier {
         if (!current()) return;
         _phase = VoicePhase.speaking;
         _changed();
+        if (localRecognizer) await _platform.setPhoneOnlyAudio(true);
+        if (!current()) return;
         await _output.speak(sentence, first: first);
         if (current()) {
           _phase = VoicePhase.thinking;
@@ -682,9 +762,34 @@ class VoiceSessionController extends ChangeNotifier {
     await _stopAudio();
   }
 
+  /// Swaps the listener and speaker without rebuilding the session the chat
+  /// screen is already holding. Used when Settings turns on-device voice off.
+  Future<void> replaceEngines({
+    required SpeechInput input,
+    required SpeechOutput output,
+    required bool localRecognizer,
+    required Duration recognizerReadyTimeout,
+    required Duration speakerReadyTimeout,
+  }) async {
+    if (isActive) await stop();
+    await _closeEngine(_input);
+    await _closeEngine(_output);
+    _input = input;
+    _output = output;
+    this.localRecognizer = localRecognizer;
+    this.recognizerReadyTimeout = recognizerReadyTimeout;
+    this.speakerReadyTimeout = speakerReadyTimeout;
+  }
+
+  Future<void> _closeEngine(Object engine) async {
+    if (engine is ClosableVoice) await engine.close();
+  }
+
   @override
   void dispose() {
     unawaited(stop());
+    unawaited(_closeEngine(_input));
+    unawaited(_closeEngine(_output));
     _disposed = true;
     unawaited(_interruptions.cancel());
     soundLevel.dispose();

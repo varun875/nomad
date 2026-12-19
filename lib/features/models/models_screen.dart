@@ -56,7 +56,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   }
 
   Future<void> _loadModels() async {
-    final models = await ModelService.getRecommendedModels();
+    final models = await ModelService.getAvailableModels();
     if (mounted) {
       setState(() {
         _availableModels = models;
@@ -303,9 +303,10 @@ class _SectionLabel extends StatelessWidget {
       child: Text(
         label.toUpperCase(),
         style: textTheme.labelLarge?.copyWith(
-          color: nomad.textSecondary,
-          letterSpacing: 1.4,
-          fontSize: 11,
+          color: nomad.textTertiary,
+          letterSpacing: 0.6,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -334,6 +335,7 @@ class _StorageCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: nomad.surface,
           borderRadius: BorderRadius.circular(NomadRadii.card),
+          border: Border.all(color: nomad.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -659,8 +661,9 @@ class _ModelIconChip extends StatelessWidget {
       width: 48,
       height: 48,
       decoration: BoxDecoration(
-        color: nomad.textPrimary.withValues(alpha: 0.05),
-        shape: BoxShape.circle,
+        color: nomad.surfaceSecondary,
+        borderRadius: BorderRadius.circular(NomadRadii.control),
+        border: Border.all(color: nomad.border),
       ),
       child: Center(
         child: SvgPicture.asset(
@@ -684,14 +687,15 @@ class _StickerChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final nomad = Theme.of(context).extension<NomadColorsExtension>()!;
     return Container(
-      width: 44,
-      height: 44,
+      width: 42,
+      height: 42,
       decoration: BoxDecoration(
-        color: nomad.textPrimary.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(999),
+        color: nomad.surfaceSecondary,
+        borderRadius: BorderRadius.circular(NomadRadii.control),
+        border: Border.all(color: nomad.border),
       ),
       child: Center(
-        child: Icon(icon, size: 20, color: nomad.textPrimary),
+        child: Icon(icon, size: 19, color: nomad.textPrimary),
       ),
     );
   }

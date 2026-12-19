@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../services/local_voice_models.dart';
 import '../services/voice_session_controller.dart';
 import '../theme/nomad_theme.dart';
 import 'nomad_animations.dart';
@@ -43,16 +44,18 @@ class VoiceStatusPanel extends StatelessWidget {
   String get _hint => switch (session.issue) {
         VoiceIssue.permission =>
           'Allow Microphone in app settings, then tap Try again.',
-        VoiceIssue.recognizerUnavailable =>
-          'Speech recognition is unavailable. Enable a speech provider in your device settings.',
+        VoiceIssue.recognizerUnavailable => OnDeviceVoice.active
+            ? 'The on-device listener is not ready. Connect so the voice files can download, then try again.'
+            : 'Speech recognition is unavailable. Enable a speech provider in your device settings.',
         VoiceIssue.network =>
           'Speech recognition could not connect. Check your connection or your installed speech languages.',
         VoiceIssue.language =>
           'Your speech provider does not have this language available. Check its language settings.',
         VoiceIssue.audioBusy =>
           'The microphone or audio is busy. Finish the other recording or call, then try again.',
-        VoiceIssue.speakerUnavailable =>
-          'Spoken replies are unavailable. Check your text-to-speech engine and installed voice.',
+        VoiceIssue.speakerUnavailable => OnDeviceVoice.active
+            ? 'The on-device voice is not ready. Connect so the voice files can download, then try again.'
+            : 'Spoken replies are unavailable. Check your text-to-speech engine and installed voice.',
         VoiceIssue.noModel =>
           'Choose a downloaded model to answer questions. Phone commands also work without one.',
         VoiceIssue.responseFailed =>
@@ -62,16 +65,18 @@ class VoiceStatusPanel extends StatelessWidget {
         VoiceIssue.interrupted =>
           'Audio was interrupted. Tap Resume listening when you’re ready.',
         null => switch (session.phase) {
-            VoicePhase.listening =>
-              'Ask a question, say “open YouTube”, or “set a timer for ten minutes”.',
+            VoicePhase.listening => OnDeviceVoice.active
+                ? 'English listener. Words show up while you talk. Pause when you finish.'
+                : 'Ask a question, say “open YouTube”, or “set a timer for ten minutes”.',
             VoicePhase.speaking ||
             VoicePhase.thinking =>
               'Tap the middle button to interrupt and ask something else.',
             VoicePhase.paused =>
               'The microphone is off. Resume when you’re ready.',
             VoicePhase.starting => 'Preparing the microphone and speaker…',
-            _ =>
-              'Your device’s speech service handles recognition. Its availability and offline support depend on your device.',
+            _ => OnDeviceVoice.active
+                ? 'On-device voice listens and speaks on this phone. The system voice is in Settings.'
+                : 'Your device’s speech service handles recognition. Its availability and offline support depend on your device.',
           },
       };
 
@@ -181,10 +186,20 @@ class VoiceStatusPanel extends StatelessWidget {
                           style: text.bodyLarge),
                     ],
                     const SizedBox(height: 4),
-                    Text(_hint,
-                        textAlign: TextAlign.center,
-                        style: text.bodySmall
-                            ?.copyWith(color: colors.textSecondary)),
+                    ValueListenableBuilder<String?>(
+                      valueListenable: LocalVoiceModels.progress,
+                      builder: (context, download, _) {
+                        final hint = session.phase == VoicePhase.starting &&
+                                download != null &&
+                                download.isNotEmpty
+                            ? download
+                            : _hint;
+                        return Text(hint,
+                            textAlign: TextAlign.center,
+                            style: text.bodySmall
+                                ?.copyWith(color: colors.textSecondary));
+                      },
+                    ),
                   ],
                 ),
               ),

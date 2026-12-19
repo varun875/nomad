@@ -34,13 +34,15 @@ class _ChooseModelScreenState extends ConsumerState<ChooseModelScreen> {
   Future<void> _loadModels() async {
     setState(() => _isLoading = true);
     final ram = await ModelService.getDeviceRAM();
-    final models = await ModelService.getRecommendedModels();
+    final models = await ModelService.getAvailableModels();
+    final fitting = models.where((model) => model.requiredRAM <= ram).toList();
     if (mounted) {
       setState(() {
         _deviceRAM = ram;
         _models = models;
         _isLoading = false;
-        if (models.isNotEmpty) _selectedModel = models.last;
+        final preferred = fitting.isNotEmpty ? fitting : models;
+        if (preferred.isNotEmpty) _selectedModel = preferred.last;
       });
     }
   }

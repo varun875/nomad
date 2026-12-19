@@ -1500,7 +1500,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                             decoration: BoxDecoration(
                                               color: nomad.surface,
                                               borderRadius:
-                                                  BorderRadius.circular(999),
+                                                  BorderRadius.circular(
+                                                      NomadRadii.chip),
                                               border: Border.all(
                                                 color: nomad.border,
                                               ),
@@ -1569,7 +1570,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                             children: [
                                               ClipRRect(
                                                 borderRadius:
-                                                    BorderRadius.circular(999),
+                                                    BorderRadius.circular(
+                                                        NomadRadii.control),
                                                 child: Image.file(
                                                   File(_attachedImages[index]),
                                                   width: 72,
@@ -2220,8 +2222,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 vertical: 10,
               ),
               decoration: BoxDecoration(
-                color: nomad.surface.withValues(alpha: 0.8),
-                borderRadius: BorderRadius.circular(999),
+                color: nomad.surface,
+                borderRadius: BorderRadius.circular(NomadRadii.control),
                 border: Border.all(
                   color: nomad.border,
                   width: 1,
@@ -2231,7 +2233,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 s,
                 style: textTheme.bodySmall?.copyWith(
                   color: nomad.textPrimary,
-                  fontWeight: FontWeight.w400,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
@@ -2278,6 +2280,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 greeting,
                 style: textTheme.displaySmall?.copyWith(
                   color: nomad.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Ready when you are. Everything runs on this device.',
+                textAlign: TextAlign.center,
+                style: textTheme.bodySmall?.copyWith(
+                  color: nomad.textTertiary,
                 ),
               ),
               if (!context.isDesktop) ...[
@@ -2332,7 +2342,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 runSpacing: 6,
                 children: msg.imagePaths.map((path) {
                   return ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(NomadRadii.control),
                     child: Image.file(
                       File(path),
                       width: 180,
@@ -2469,23 +2479,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         horizontal: 14,
                         vertical: 10,
                       ),
-                      decoration: ShapeDecoration(
+                      decoration: BoxDecoration(
                         color: nomad.surfaceSecondary,
-                        shape: const ContinuousRectangleBorder(
-                          borderRadius: BorderRadius.only(
-                            topLeft: Radius.circular(18),
-                            topRight: Radius.circular(18),
-                            bottomLeft: Radius.circular(18),
-                            bottomRight: Radius.circular(4),
-                          ),
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(NomadRadii.card),
+                          topRight: Radius.circular(NomadRadii.card),
+                          bottomLeft: Radius.circular(NomadRadii.card),
+                          bottomRight: Radius.circular(4),
                         ),
-                        shadows: [
-                          BoxShadow(
-                            color: nomad.textPrimary.withValues(alpha: 0.03),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                        border: Border.all(color: nomad.border),
                       ),
                       child: bubbleContent,
                     ),
@@ -2697,7 +2699,7 @@ class _AdaptiveShaderMask extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (PerformanceService.instance.isConstrained) return child;
+    if (PerformanceService.instance.keepFrameStill) return child;
     return ShaderMask(
       shaderCallback: shaderCallback,
       blendMode: blendMode,
@@ -3571,7 +3573,7 @@ class _ContextMeterBadge extends StatelessWidget {
       child: Text(
         label,
         style: textTheme.labelMedium?.copyWith(
-          color: nomad.textSecondary.withValues(alpha: 0.72),
+          color: nomad.textSecondary,
           fontSize: 11,
           height: 1.1,
           fontFeatures: const [FontFeature.tabularFigures()],

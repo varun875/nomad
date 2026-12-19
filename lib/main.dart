@@ -36,6 +36,9 @@ import 'features/skills/skills_screen.dart';
 
 import 'package:hive_flutter/hive_flutter.dart';
 import 'core/services/secure_storage_service.dart';
+import 'core/services/local_voice_models.dart';
+import 'core/services/moonshine_speech_input.dart';
+import 'core/services/kokoro_speech_output.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -65,6 +68,10 @@ void main() async {
     PerformanceService.instance.init(),
   ]);
   final prefs = startup.first as SharedPreferences;
+  OnDeviceVoice.load(prefs);
+  OnDeviceVoice.createInput = MoonshineSpeechInput.new;
+  OnDeviceVoice.createOutput = KokoroSpeechOutput.new;
+  OnDeviceVoice.enginesReady = true;
   final onboarded = prefs.getBool('onboarded') ?? false;
   if (PerformanceService.instance.isLowEnd) {
     PaintingBinding.instance.imageCache

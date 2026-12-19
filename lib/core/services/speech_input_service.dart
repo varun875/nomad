@@ -91,6 +91,11 @@ class SystemSpeechInput implements SpeechInput {
   Future<void> cancel() => _speech.cancel();
 }
 
+/// Native voice engines release their model when the session swaps them out.
+abstract class ClosableVoice {
+  Future<void> close();
+}
+
 abstract class SpeechOutput {
   Future<bool> initialize({required String localeId});
 

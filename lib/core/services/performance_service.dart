@@ -34,6 +34,16 @@ class PerformanceService {
 
   int get deviceRamGb => _deviceRamGb;
 
+  /// Full-screen effects that repaint every frame. Phones with 8 GB or less
+  /// already skip these. Windows paints them on the CPU even when a discrete
+  /// GPU is installed, which is why this PC window feels less smooth than
+  /// the phone.
+  bool get keepFrameStill =>
+      isConstrained ||
+      Platform.isWindows ||
+      Platform.isLinux ||
+      Platform.isMacOS;
+
   bool get initialized => _initialized;
 
   int get streamingIntervalMs => isLowEnd ? 100 : (isConstrained ? 80 : 50);
