@@ -41,15 +41,12 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // The speech engine's package also contains x86_64 and 32-bit copies.
-        // This phone build only runs arm64, so the other copies stay out of the APK.
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
     }
 
     packaging {
         jniLibs {
+            // The speech engine package also ships 32-bit and x86 copies.
+            // The phone release is arm64, so those copies stay out of the APK.
             excludes += listOf(
                 "lib/armeabi-v7a/**",
                 "lib/x86/**",

@@ -49,7 +49,7 @@ jobs:
         run: flutter test
 
       - name: Build split release APKs
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64
 
       - name: Upload APKs as artifacts
         uses: actions/upload-artifact@v4
