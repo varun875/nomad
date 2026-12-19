@@ -516,16 +516,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   String get _gpuBackendSubtitle {
-    final last = _lastBackendName == null ? '' : ' · last: \$_lastBackendName';
+    final last = _lastBackendName == null ? '' : ' · last: $_lastBackendName';
     switch (_gpuSetting) {
       case DesktopGpuBackendSetting.cuda:
         return _cudaInstalled
-            ? 'CUDA\$last · reload the model to apply'
+            ? 'CUDA$last · reload the model to apply'
             : 'CUDA selected · sidecar missing';
       case DesktopGpuBackendSetting.vulkan:
-        return 'Vulkan\$last';
+        return 'Vulkan$last';
       case DesktopGpuBackendSetting.auto:
-        return 'Auto (Vulkan default)\$last';
+        return 'Auto (Vulkan default)$last';
     }
   }
 
@@ -584,7 +584,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) return;
       setState(() => _cudaDownloading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('CUDA download failed: \$error')),
+        SnackBar(content: Text('CUDA download failed: $error')),
       );
     }
   }

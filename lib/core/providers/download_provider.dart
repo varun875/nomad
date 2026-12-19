@@ -134,6 +134,11 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     for (final model in stale) {
       final task = await FileDownloader().taskForId(model.id);
       if (task != null) continue; // Still alive; resumeFromBackground handles it.
+      // The vision projector is a second task. Restarting while it is still
+      // downloading must not re-hash the finished .gguf or enqueue it again.
+      final projector =
+          await FileDownloader().taskForId('${model.id}_mmproj');
+      if (projector != null) continue;
 
       final modelsDir = await ModelService.getModelDirectory();
       final modelPath = '${modelsDir.path}/${model.id.replaceAll('/', '_')}.gguf';

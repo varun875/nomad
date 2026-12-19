@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:llamadart/llamadart.dart';
+import 'package:nomad/core/services/desktop_gpu_service.dart';
 import 'package:nomad/core/services/inference_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -65,6 +66,13 @@ class _Engine extends Fake implements LlamaEngine {
     if (!releasingProjector.isCompleted) releasingProjector.complete();
     await projectorUnloadGate?.future;
     if (projectorUnloadError != null) throw projectorUnloadError!;
+  }
+
+  int cancels = 0;
+
+  @override
+  void cancelGeneration() {
+    cancels++;
   }
 
   @override
@@ -187,6 +195,48 @@ void main() {
           prompt: 'hello',
           imagePaths: images,
         );
+
+    test('modelName keeps only the file stem on a Windows path', () async {
+      final windowsPath = '${directory.path}/'
+          'C:\\Users\\me\\models\\notes.gguf';
+      await File(windowsPath).writeAsBytes([0]);
+      await service.loadModel(windowsPath);
+      expect(service.modelName, 'notes');
+    });
+
+    test('cancelGeneration reaches the loaded engine', () async {
+      await service.loadModel(path);
+      final pending = service.cancelGeneration();
+      expect(engines.single.cancels, 1);
+      expect(service.isGenerating, isFalse);
+      await pending;
+    });
+
+    test('a non-CUDA GPU load failure falls back to CPU', () async {
+      SharedPreferences.setMockInitialValues({
+        DesktopGpuService.prefKey: DesktopGpuBackendSetting.vulkan.name,
+      });
+      final loaded = <_Engine>[];
+      service = InferenceService.forTesting(
+        mobile: false,
+        ramGB: 16,
+        engineFactory: () {
+          final engine = _Engine();
+          if (loaded.isEmpty) {
+            engine.loadError = StateError('vulkan init failed');
+          }
+          loaded.add(engine);
+          return engine;
+        },
+      );
+      await service.loadModel(path);
+      expect(loaded, hasLength(2));
+      expect(loaded.first.disposals, 1);
+      expect(loaded.last.params!.gpuLayers, 0);
+      expect(loaded.last.params!.gpuMemoryFit, isNull);
+      expect(service.isLoaded, isTrue);
+      expect(service.modelName, 'test');
+    });
 
     test('low-RAM warmup does not allocate an engine', () async {
       await service.warmUp('test');

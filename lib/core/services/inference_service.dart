@@ -58,10 +58,44 @@ class InferenceService {
   bool _lowRamModel = false;
   bool _releaseProjectorAfterTurn = false;
   bool _generating = false;
+  bool _cancelRequested = false;
+  Completer<void>? _generationIdle;
   bool _releaseRequested = false;
   Future<void> _modelLifecycle = Future<void>.value();
 
   bool get isGenerating => _generating;
+
+  void _setGenerating(bool value) {
+    if (_generating == value) return;
+    _generating = value;
+    if (value) {
+      _generationIdle ??= Completer<void>();
+    } else {
+      final idle = _generationIdle;
+      _generationIdle = null;
+      if (idle != null && !idle.isCompleted) idle.complete();
+    }
+  }
+
+  /// Stops native prefill, decode, and any following tool round. Cancelling
+  /// only the Dart stream leaves the engine inside prompt eval, a tool call,
+  /// or projector unload, so [isGenerating] stays true after the UI has moved
+  /// on. The future completes when that in-flight turn releases the engine.
+  Future<void> cancelGeneration() {
+    _cancelRequested = true;
+    final engine = _engine;
+    if (engine != null) {
+      try {
+        engine.cancelGeneration();
+      } catch (error) {
+        Log.d('Inference', 'Could not cancel native generation: $error');
+      }
+    }
+    return _generationIdle?.future ?? Future<void>.value();
+  }
+
+  static String _modelFileStem(String path) =>
+      path.replaceAll('\\', '/').split('/').last.replaceAll('.gguf', '');
 
   double _lastPromptTokPerSec = 0;
   double _lastOutputTokPerSec = 0;
@@ -81,8 +115,11 @@ class InferenceService {
 
   bool get isLoaded => _engine != null && _loadedModelPath != null;
 
-  String? get modelName =>
-      _loadedModelPath?.split('/').last.replaceAll('.gguf', '');
+  String? get modelName {
+    final path = _loadedModelPath;
+    if (path == null) return null;
+    return _modelFileStem(path);
+  }
 
   String? get modelPath => _loadedModelPath;
 
@@ -456,7 +493,7 @@ class InferenceService {
 
         Log.d(
           'Inference',
-          'Model loaded: ${localPath.split('/').last} (${fileSizeMB}MB) '
+          'Model loaded: ${_modelFileStem(localPath)} (${fileSizeMB}MB) '
               'backend=${isMobile ? 'cpu' : backend.name} '
               'ctx=$ctx threads=$generationThreads'
               '${threadOverride == null ? '' : ' (override)'} '
@@ -553,12 +590,15 @@ class InferenceService {
             'VRAM fit refused the load; falling back to CPU (${error.toString()}).');
       } catch (error) {
         lastError = error;
-        if (isLast || attempt.backend != GpuBackend.cuda) {
+        // Vulkan and Auto failures must reach the CPU attempt queued above.
+        // Only a CUDA failure used to fall through, so every other GPU error
+        // aborted the load before that fallback ran.
+        if (isLast) {
           await prefs.setInt(loadCrashGuardKey, loadCrashes);
           rethrow;
         }
         Log.d('Inference',
-            'CUDA load failed; falling back to Vulkan (${error.toString()}).');
+            '${attempt.backend.name} load failed; trying the next backend (${error.toString()}).');
       }
     }
     // Unreachable while attempts is non-empty, but the analyzer still needs
@@ -630,7 +670,7 @@ class InferenceService {
     } catch (error) {
       Log.e('Inference', 'Native resource cleanup failed', error);
     } finally {
-      _generating = false;
+      _setGenerating(false);
       // Pressure may arrive while projector cleanup is awaiting native code.
       if (_releaseRequested) {
         try {
@@ -672,9 +712,11 @@ class InferenceService {
 
       Stream<LlamaCompletionChunk> run() async* {
         if (_generating) throw StateError('Another response is still running.');
-        _generating = true;
+        _setGenerating(true);
+        _cancelRequested = false;
         try {
           await _modelLifecycle;
+          if (_cancelRequested) return;
           if (_loadedModelPath != localPath || _engine == null) {
             throw StateError('Load the selected model before generating.');
           }
@@ -733,13 +775,15 @@ class InferenceService {
       yield 'Error: Another response is still running. Finish or stop it before sending again.';
       return;
     }
-    _generating = true;
+    _setGenerating(true);
+    _cancelRequested = false;
     try {
       if (localPath == null || !(await File(localPath).exists())) {
         yield "Error: Local model file not found at $localPath.";
         return;
       }
       await _withModelLifecycle(() => _loadModelInternal(localPath));
+      if (_cancelRequested) return;
 
       if (_engine == null) {
         yield "Error: Failed to load model engine.";
@@ -784,6 +828,7 @@ class InferenceService {
           _loadedMmProjPath = _availableMmProjPath;
         }
       }
+      if (_cancelRequested) return;
 
       final messages = <LlamaChatMessage>[];
 
@@ -909,6 +954,7 @@ class InferenceService {
       int consecutiveFailures = 0;
 
       for (int round = 0; round < maxToolRounds; round++) {
+        if (_cancelRequested) break;
         if (round > 0) {
           final followUpChars = messages.fold<int>(
             0,
@@ -930,6 +976,7 @@ class InferenceService {
         bool hasEmittedContent = false;
 
         await for (final chunk in stream) {
+          if (_cancelRequested) break;
           for (final choice in chunk.choices) {
             if (choice.delta.content != null) {
               final text = choice.delta.content!;
@@ -985,6 +1032,8 @@ class InferenceService {
           );
         }
 
+        if (_cancelRequested) break;
+
         if (!hasEmittedContent && !firstTokenEmitted) {
           final ttftMs = stopwatch.elapsedMilliseconds;
           if (ttftMs > 0) {
@@ -1016,10 +1065,10 @@ class InferenceService {
               LlamaToolCallContent(
                 id: tc.id,
                 name: tc.function?.name ?? 'unknown',
-                arguments: tc.function?.arguments != null
-                    ? jsonDecode(tc.function!.arguments!)
-                        as Map<String, dynamic>
-                    : {},
+                // A small model can emit broken JSON. Decoding here used to
+                // escape the tool loop's try/catch and abort the whole turn.
+                // An empty map lets that loop report the parse error instead.
+                arguments: decodeToolArguments(tc.function?.arguments),
                 rawJson: tc.function?.arguments ?? '{}',
               ),
           ],
@@ -1028,6 +1077,7 @@ class InferenceService {
         // Execute each tool call
         var anySuccess = false;
         for (final tc in lastToolCalls) {
+          if (_cancelRequested) break;
           final toolName = tc.function?.name ?? 'unknown';
           final toolArgs = tc.function?.arguments ?? '{}';
 
@@ -1087,6 +1137,21 @@ class InferenceService {
       yield "Error: ${e.toString()}";
     } finally {
       await _finishGeneration();
+    }
+  }
+
+  /// Tool-call arguments from a model. Broken JSON becomes an empty map so
+  /// the tool loop can report the parse error instead of aborting the turn.
+  @visibleForTesting
+  static Map<String, dynamic> decodeToolArguments(String? raw) {
+    if (raw == null) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      return <String, dynamic>{};
+    } catch (_) {
+      return <String, dynamic>{};
     }
   }
 }

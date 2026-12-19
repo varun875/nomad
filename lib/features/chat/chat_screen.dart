@@ -216,12 +216,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   int _compactedCount = 0;
 
   final _streamingTextNotifier = ValueNotifier<String>('');
+  late final InferenceService _chatInference;
   int _generation = 0;
   StreamIterator<String>? _activeTokens;
   bool _shouldStop = false;
 
   void _stopGeneration() {
     _shouldStop = true;
+    final settled = _chatInference.cancelGeneration();
+    unawaited(settled.then((_) {
+      if (mounted) setState(() {});
+    }));
     unawaited(_activeTokens?.cancel().catchError((Object error) {
       debugPrint('Could not stop generation: $error');
     }));
@@ -1023,6 +1028,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void initState() {
     super.initState();
+    _chatInference = ref.read(chatInferenceProvider);
     _focusNode.onKeyEvent = (node, event) {
       final composing = _controller.value.composing;
       if (!context.isDesktop ||
@@ -1898,7 +1904,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                                     _attachedFiles
                                                                                         .isNotEmpty,
                                                                             isStreaming:
-                                                                                _isStreaming,
+                                                                                _isStreaming ||
+                                                                                    _chatInference
+                                                                                        .isGenerating,
                                                                           ),
                                                                         ],
                                                                       ),

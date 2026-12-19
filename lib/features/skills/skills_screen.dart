@@ -176,7 +176,7 @@ class SkillsScreen extends ConsumerWidget {
     final descController = TextEditingController();
     final nomad = Theme.of(context).extension<NomadColorsExtension>()!;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: nomad.surface,
@@ -223,7 +223,10 @@ class SkillsScreen extends ConsumerWidget {
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      nameController.dispose();
+      descController.dispose();
+    });
   }
 
   Future<void> _importSkillFromFile(BuildContext context, WidgetRef ref) async {
