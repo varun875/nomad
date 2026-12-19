@@ -49,7 +49,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     final textTheme = Theme.of(context).textTheme;
     final textController = TextEditingController(text: conv.title);
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: nomad.surface,
@@ -118,7 +118,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
           ),
         ],
       ),
-    );
+    ).whenComplete(textController.dispose);
   }
 
   void _showDeleteConfirmation(BuildContext context, ChatSession conv) {

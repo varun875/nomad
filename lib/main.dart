@@ -29,6 +29,7 @@ import 'core/services/memory_service.dart';
 import 'core/services/performance_service.dart';
 import 'core/services/download_notification_service.dart';
 import 'core/theme/nomad_theme.dart';
+import 'core/theme/system_bars.dart';
 import 'core/widgets/nomad_animations.dart';
 import 'core/widgets/rich_message_renderer.dart';
 import 'features/you/you_screen.dart';
@@ -108,16 +109,12 @@ void main() async {
     }
   }
 
-  // Desktop-aware system UI overlay
+  // Phone and tablet draw behind the status bar and the navigation bar
+  // (gesture pill or three buttons). Desktop has no system bars to style.
   final isDesktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
   if (!isDesktop) {
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-      ),
-    );
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(nomadSystemOverlay(Brightness.light));
   }
 
   runApp(ProviderScope(child: NomadApp(onboarded: onboarded)));
@@ -419,6 +416,12 @@ class _NomadAppState extends ConsumerState<NomadApp>
       theme: NomadTheme.light,
       darkTheme: NomadTheme.dark,
       themeMode: ThemeMode.system,
+      builder: (context, child) {
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: nomadSystemOverlay(Theme.of(context).brightness),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: _router,

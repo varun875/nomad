@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/nomad_theme.dart';
+import '../../core/theme/system_bars.dart';
 import '../../l10n/app_localizations.dart';
 import 'creation_preview.dart';
 import 'creations_screen.dart';
@@ -19,11 +20,7 @@ class CreationAppScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness:
-            brightness == Brightness.dark ? Brightness.light : Brightness.dark,
-      ),
+      value: nomadSystemOverlay(brightness),
       child: Scaffold(
         backgroundColor: nomad.background,
         body: Stack(

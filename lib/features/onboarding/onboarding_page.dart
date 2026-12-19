@@ -11,6 +11,7 @@ import '../../core/providers/model_provider.dart';
 import '../../core/services/model_service.dart';
 import '../../core/services/performance_service.dart';
 import '../../core/theme/nomad_theme.dart';
+import '../../core/theme/system_bars.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -100,15 +101,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final nomad = Theme.of(context).extension<NomadColorsExtension>()!;
     final lowEnd = PerformanceService.instance.isConstrained;
-    final overlay = Theme.of(context).brightness == Brightness.dark
-        ? SystemUiOverlayStyle.light
-        : SystemUiOverlayStyle.dark;
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlay.copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
-      ),
+      value: nomadSystemOverlay(Theme.of(context).brightness),
       child: Scaffold(
         backgroundColor: nomad.background,
         body: Stack(

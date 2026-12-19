@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import 'system_bars.dart';
 
 /// Corner radii for content surfaces and controls.
 ///
@@ -240,11 +241,8 @@ class NomadTheme {
         centerTitle: false,
         titleTextStyle: textTheme.headlineMedium,
         iconTheme: IconThemeData(color: textPrimary),
-        systemOverlayStyle:
-            (isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
-                .copyWith(
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarDividerColor: Colors.transparent,
+        systemOverlayStyle: nomadSystemOverlay(
+          isLight ? Brightness.light : Brightness.dark,
         ),
       ),
       cardTheme: CardThemeData(

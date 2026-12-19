@@ -31,6 +31,44 @@ void main() {
       );
     });
 
+    test('read_file rejects a symlink that points outside the project', () async {
+      final secret = File('${outside.path}/secret.txt')
+        ..writeAsStringSync('top secret');
+      Link('${root.path}/leak').createSync(secret.path);
+      await expectLater(
+        service.readFileTool.invoke({'path': 'leak'}),
+        sandboxError(),
+      );
+    });
+
+    test('read_file rejects a symlinked directory escape', () async {
+      Link('${root.path}/out').createSync(outside.path);
+      File('${outside.path}/secret.txt').writeAsStringSync('top secret');
+      await expectLater(
+        service.readFileTool.invoke({'path': 'out/secret.txt'}),
+        sandboxError(),
+      );
+    });
+
+    test('read_file follows a symlink that stays inside the project', () async {
+      File('${root.path}/hello.txt').writeAsStringSync('alpha\nbeta');
+      Link('${root.path}/alias.txt').createSync('hello.txt');
+      final result = await service.readFileTool.invoke({'path': 'alias.txt'});
+      expect(result.toString(), contains('alpha'));
+    });
+
+    test('write_file refuses to follow a symlink out of the project', () async {
+      Link('${root.path}/out').createSync(outside.path);
+      await expectLater(
+        service.writeFileTool.invoke({
+          'path': 'out/pwned.txt',
+          'content': 'evil',
+        }),
+        sandboxError(),
+      );
+      expect(File('${outside.path}/pwned.txt').existsSync(), isFalse);
+    });
+
     test('read_file rejects an absolute path outside the project root', () {
       final outsideFile = File('${outside.path}/secret.txt')
         ..writeAsStringSync('top secret');
@@ -131,6 +169,16 @@ void main() {
     test('rejects path arguments escaping the project root', () async {
       expect(await run('cat ../../secret.txt'),
           contains('outside the project root'));
+    });
+
+    test('rejects a symlink that points outside the project', () async {
+      final shell =
+          NomadAgentService(projectPath: root.path, allowShell: true);
+      Link('${root.path}/leak').createSync(outside.path);
+      final result = await shell.runCommandTool
+          .invoke({'command': 'cat leak/secret.txt'});
+      expect(result.toString(), contains('outside the project root'));
+      expect(File('${outside.path}/secret.txt').existsSync(), isFalse);
     });
 
     test('rejects commands that are not on the allowlist', () async {

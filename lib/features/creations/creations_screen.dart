@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart'
     show getApplicationDocumentsDirectory;
 import '../../core/providers/download_provider.dart';
 import '../../core/theme/nomad_theme.dart';
+import '../../core/theme/system_bars.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../core/widgets/nomad_animations.dart';
 import '../../core/constants/responsive.dart';
@@ -530,11 +531,7 @@ class _CreationsScreenState extends ConsumerState<CreationsScreen> {
         : creations.where((c) => c.type == _selectedTab).toList();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness:
-            brightness == Brightness.dark ? Brightness.light : Brightness.dark,
-      ),
+      value: nomadSystemOverlay(brightness),
       child: Scaffold(
         backgroundColor: nomad.background,
         body: NomadDottedBackground(

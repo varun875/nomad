@@ -20,6 +20,7 @@ class _Inference extends Fake implements InferenceService {
   String? modelId;
   String? localPath;
   bool cancelled = false;
+  int nativeCancels = 0;
   late final stream = StreamController<String>(
     onCancel: () {
       cancelled = true;
@@ -45,6 +46,11 @@ class _Inference extends Fake implements InferenceService {
     this.localPath = localPath;
     expect(tools, isNull);
     return stream.stream;
+  }
+
+  @override
+  Future<void> cancelGeneration() async {
+    nativeCancels++;
   }
 }
 
@@ -319,6 +325,7 @@ void main() {
     });
     await tester.pump();
     expect(inference.cancelled, isTrue);
+    expect(inference.nativeCancels, 1);
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Generation stopped.'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);

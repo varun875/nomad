@@ -45,6 +45,8 @@ class _Inference extends Fake implements InferenceService {
   @override
   bool get isGenerating => busy;
   @override
+  Future<void> cancelGeneration() async {}
+  @override
   String get modelPath => _model.localPath!;
   @override
   int get contextSize => 4096;

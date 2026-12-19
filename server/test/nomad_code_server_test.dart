@@ -367,6 +367,58 @@ Future<void> main() async {
     passed++;
     stdout.writeln('PASS: CORS behavior');
 
+    // HttpClient resets the socket when the server answers 413 before the
+    // upload finishes. Speak HTTP directly and stop once the status arrives.
+    final limitSocket = await Socket.connect('127.0.0.1', base.port)
+        .timeout(_timeout);
+    limitSocket.done.ignore();
+    final limitBody = StringBuffer();
+    final limitDone = Completer<void>();
+    limitSocket.listen(
+      (bytes) {
+        limitBody.write(utf8.decode(bytes, allowMalformed: true));
+        if (limitBody.toString().contains('nomad_error') &&
+            !limitDone.isCompleted) {
+          limitDone.complete();
+        }
+      },
+      onError: (Object error) {
+        if (!limitDone.isCompleted) limitDone.completeError(error);
+      },
+      onDone: () {
+        if (!limitDone.isCompleted) limitDone.complete();
+      },
+    );
+    final declared = (2 * 1024 * 1024) + 1;
+    limitSocket.write(
+      'POST /v1/chat/completions HTTP/1.1\r\n'
+      'Host: 127.0.0.1:${base.port}\r\n'
+      'Authorization: Bearer $_apiKey\r\n'
+      'Content-Type: application/json\r\n'
+      'Content-Length: $declared\r\n'
+      'Connection: close\r\n\r\n'
+      '{}',
+    );
+    await limitSocket.flush();
+    await limitDone.future.timeout(_timeout);
+    limitSocket.destroy();
+    final rawLimit = limitBody.toString();
+    _expect(
+      rawLimit.startsWith('HTTP/1.1 413') &&
+          rawLimit.contains(
+            jsonEncode({
+              'error': {
+                'message': 'Request body exceeds 2 MB.',
+                'type': 'nomad_error',
+              },
+            }),
+          ),
+      'Oversized body must be rejected with 413: $rawLimit',
+    );
+    await checkAlive();
+    passed++;
+    stdout.writeln('PASS: request body cap');
+
     for (final completeBody in [false, true]) {
       final socket = await Socket.connect(
         '127.0.0.1',

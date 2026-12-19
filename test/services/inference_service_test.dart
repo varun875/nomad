@@ -93,6 +93,23 @@ void main() {
     });
   });
 
+  group('InferenceService.decodeToolArguments', () {
+    test('returns an empty map for missing or broken JSON', () {
+      expect(InferenceService.decodeToolArguments(null), isEmpty);
+      expect(InferenceService.decodeToolArguments('{'), isEmpty);
+      expect(InferenceService.decodeToolArguments('not-json'), isEmpty);
+      expect(InferenceService.decodeToolArguments('[1, 2]'), isEmpty);
+      expect(InferenceService.decodeToolArguments('"text"'), isEmpty);
+    });
+
+    test('keeps a JSON object', () {
+      expect(
+        InferenceService.decodeToolArguments('{"path":"lib/main.dart"}'),
+        {'path': 'lib/main.dart'},
+      );
+    });
+  });
+
   group('InferenceService.countPerformanceCores', () {
     test('returns zero for an empty map', () {
       expect(InferenceService.countPerformanceCores({}), 0);

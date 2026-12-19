@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:llamadart/llamadart.dart';
 
+const _maxRequestBodyBytes = 2 * 1024 * 1024;
+
 const _modelNames = <String, String>{
   'nomad-lite-qwen-3.5-0.8b': 'Nomad Lite',
   'nomad-steady-lfm3-2b': 'Nomad Steady',
@@ -54,26 +56,36 @@ Future<void> main(List<String> args) async {
       stderr.writeln('Ignoring unsupported process signal: $error');
     }
   }
+  var inflight = 0;
+  final drained = <Completer<void>>[];
+  void track(Future<void> task) {
+    inflight++;
+    unawaited(task.catchError((Object _) {}).whenComplete(() {
+      inflight--;
+      if (inflight == 0) {
+        for (final waiter in drained) {
+          if (!waiter.isCompleted) waiter.complete();
+        }
+        drained.clear();
+      }
+    }));
+  }
+
+  Future<void> waitDrained() {
+    if (inflight == 0) return Future<void>.value();
+    final waiter = Completer<void>();
+    drained.add(waiter);
+    return waiter.future;
+  }
+
   await for (final request in server) {
-    // Native model contexts can consume several gigabytes; process one
-    // completion at a time so clients cannot accidentally OOM the host.
     // A disconnect can fail response.done before close() is awaited.
     request.response.done.ignore();
-    try {
-      await _handle(request, modelDir, apiKey, allowedOrigin);
-    } catch (error) {
-      stderr.writeln('Request failed: $error');
-      try {
-        await _error(request.response, HttpStatus.internalServerError,
-            'Internal server error.');
-      } catch (_) {
-        // Headers may already be sent, or the client may be disconnected.
-        try {
-          await request.response.close();
-        } catch (_) {}
-      }
-    }
+    // Health and model listing stay responsive while a completion runs.
+    // Only chat completions take the single-flight lock, inside _serveRequest.
+    track(_serveRequest(request, modelDir, apiKey, allowedOrigin));
   }
+  await waitDrained();
   for (final subscription in signals) {
     await subscription.cancel();
   }
@@ -127,6 +139,82 @@ bool _constantTimeEquals(String a, String b) {
   return diff == 0;
 }
 
+Future<void> _chatFlight = Future<void>.value();
+
+class _RequestTooLarge implements Exception {
+  const _RequestTooLarge();
+}
+
+/// One native context is shared, so chat completions run one at a time.
+/// Auth, /health, and /v1/models do not take this lock.
+Future<void> _withChatLock(Future<void> Function() action) {
+  final previous = _chatFlight.catchError((Object _) {});
+  final gate = Completer<void>();
+  _chatFlight = gate.future;
+  return previous.then((_) => action()).whenComplete(gate.complete);
+}
+
+Future<void> _serveRequest(HttpRequest request, Directory modelDir,
+    String apiKey, String? allowedOrigin) {
+  return _guard(
+      request, () => _handle(request, modelDir, apiKey, allowedOrigin));
+}
+
+Future<void> _guard(HttpRequest request, Future<void> Function() handle) async {
+  try {
+    await handle();
+  } catch (error) {
+    stderr.writeln('Request failed: $error');
+    try {
+      await _error(request.response, HttpStatus.internalServerError,
+          'Internal server error.');
+    } catch (_) {
+      // Headers may already be sent, or the client may be disconnected.
+      try {
+        await request.response.close();
+      } catch (_) {}
+    }
+  }
+}
+
+Future<Uint8List> _readCappedBody(
+  HttpRequest request,
+  void Function(Future<void> Function() cancel) onCancel,
+) {
+  final builder = BytesBuilder(copy: false);
+  var received = 0;
+  final done = Completer<Uint8List>();
+  // Subscribing is required. Dart withholds the response until the request
+  // body is drained when nothing is listening, so a content-length check that
+  // never touches the stream waits forever for the rest of a huge upload.
+  late final StreamSubscription<Uint8List> sub;
+  sub = request.listen(
+    (chunk) {
+      received += chunk.length;
+      if (received > _maxRequestBodyBytes) {
+        if (!done.isCompleted) {
+          done.completeError(const _RequestTooLarge());
+        }
+        return;
+      }
+      builder.add(chunk);
+    },
+    onError: (Object error, StackTrace stack) {
+      if (!done.isCompleted) done.completeError(error, stack);
+    },
+    onDone: () {
+      if (!done.isCompleted) done.complete(builder.takeBytes());
+    },
+    cancelOnError: true,
+  );
+  onCancel(sub.cancel);
+  if (!done.isCompleted && request.contentLength > _maxRequestBodyBytes) {
+    done.completeError(const _RequestTooLarge());
+  }
+  if (done.isCompleted) sub.pause();
+  return done.future;
+}
+
 Future<void> _handle(HttpRequest request, Directory modelDir, String apiKey,
     String? allowedOrigin) async {
   request.response.headers
@@ -172,7 +260,7 @@ Future<void> _handle(HttpRequest request, Directory modelDir, String apiKey,
       'data': [for (final model in models) {'id': model.id, 'object': 'model', 'created': 0, 'owned_by': 'nomad', 'name': model.name}],
     }));
   } else if (request.uri.path == '/v1/chat/completions' && request.method == 'POST') {
-    await _chatCompletion(request, modelDir);
+    await _withChatLock(() => _chatCompletion(request, modelDir));
   } else {
     await _error(request.response, HttpStatus.notFound, 'Unknown endpoint.');
     return;
@@ -182,13 +270,23 @@ Future<void> _handle(HttpRequest request, Directory modelDir, String apiKey,
 
 Future<void> _chatCompletion(HttpRequest request, Directory modelDir) async {
   final Map<String, dynamic> json;
+  Future<void> Function()? releaseBody;
   try {
     // Decode after draining the body so invalid UTF-8 cannot cancel the socket.
-    final body = await request.fold(BytesBuilder(copy: false),
-        (bytes, chunk) => bytes..add(chunk));
-    final decoded = jsonDecode(utf8.decode(body.takeBytes()));
+    // Stop once the body passes 2 MB instead of buffering without a limit.
+    // The body subscription stays open until the status line is written;
+    // cancelling it first drops the socket and the client never sees 413.
+    final body = await _readCappedBody(request, (cancel) => releaseBody = cancel);
+    final decoded = jsonDecode(utf8.decode(body));
     if (decoded is! Map<String, dynamic>) throw const FormatException();
     json = decoded;
+  } on _RequestTooLarge {
+    await _error(request.response, HttpStatus.requestEntityTooLarge,
+        'Request body exceeds 2 MB.');
+    // Drop the unread upload only after the 413 has been written. Cancelling
+    // the body earlier closes the socket and the status never leaves.
+    await releaseBody?.call();
+    return;
   } on FormatException {
     await _error(request.response, HttpStatus.badRequest, 'Request body must be a JSON object.');
     return;

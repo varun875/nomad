@@ -127,6 +127,7 @@ class DesktopGpuService {
     }
     final url = cudaSidecarUrl();
     final client = HttpClient();
+    Directory? tempDir;
     try {
       final request = await client.getUrl(Uri.parse(url));
       final response = await request.close();
@@ -137,7 +138,7 @@ class DesktopGpuService {
         );
       }
       final total = response.contentLength > 0 ? response.contentLength : null;
-      final tempDir = await Directory.systemTemp.createTemp('nomad-cuda');
+      tempDir = await Directory.systemTemp.createTemp('nomad-cuda');
       final archiveFile = File(
         '${tempDir.path}${Platform.pathSeparator}sidecar.tar.gz',
       );
@@ -178,12 +179,14 @@ class DesktopGpuService {
           targetDir.path,
         );
       }
-      try {
-        await tempDir.delete(recursive: true);
-      } catch (_) {
-        // A leftover temp archive is harmless.
-      }
     } finally {
+      if (tempDir != null) {
+        try {
+          await tempDir.delete(recursive: true);
+        } catch (_) {
+          // A leftover temp archive is harmless.
+        }
+      }
       client.close();
     }
   }
