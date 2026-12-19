@@ -38,7 +38,7 @@ Four tiers, downloaded straight from Hugging Face inside the app via the public 
 |-------|------|------|-----|-------------------|
 | **Nomad Lite** | Qwen 3.5 0.8B | 533 MB | 3 GB+ | Vision-capable, ultra-fast |
 | **Nomad Steady** | LFM3-VL-2B | 1.0 GB | 4 GB+ | Multimodal reasoning, vision, video understanding |
-| **Nomad Smart** | Gemma 4 E4B | 5.3 GB | 7 GB+ | Flagship: vision, complex analysis, deep reasoning |
+| **Nomad Smart** | Nanbeige 4.3 3B | 2.6 GB | 7 GB+ | Text chat and reasoning |
 | **Nomad Pro** | Ternary Bonsai 2.5 27B | 7.3 GB | 16 GB | Agentic ternary powerhouse: FP16-level tool calling, 262K context |
 
 ## Install
@@ -194,13 +194,15 @@ lib/
 - **No telemetry** — zero analytics, zero tracking
 - **Offline text chat** — downloaded-model text chat works without internet. Web search and the selected system speech provider may send requests over the network.
 
-## What's new in v0.2.1
+## What's new in v0.3.0
 
-- **Live stats** — a small `tok/s` and context meter under each reply, including while the answer is still streaming
-- **Faster model downloads** — big `.gguf` files pull across four connections
-- **Attach text and code** — drop `.txt`, `.md`, `.py`, `.dart`, and other text files into chat; the cap scales to the loaded context window so a 4 GB phone is not flooded
-- **Onboarding** — the Next button and model pills show in light mode, and the best-fit tier is pre-selected
-- **Honest download progress** — the bar uses the real model size plus the vision projector
+- **On-device voice.** Moonshine listens and Kokoro speaks on the phone, and the words show up while you talk.
+- **Chat speed.** The tok/s number counts the reply after the first word, so the wait while the model reads your prompt is left out.
+- **Desktop CUDA.** Nomad can use an NVIDIA GPU, fits the model to free VRAM, and falls back to Vulkan or the CPU if CUDA cannot load.
+- **Android system bars.** The app draws edge to edge for gesture navigation and for the three button bar.
+- **Stop.** Stop cancels the model, including while it is still reading the prompt.
+- **Downloads.** Android 14 no longer kills a model download as soon as it starts.
+- **Nomad Smart.** Smart is Nanbeige 4.3 3B. It is text only.
 
 ## License
 

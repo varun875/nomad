@@ -107,7 +107,7 @@ void main() {
       expect(ModelService.supportsAudio('nomad-steady-lfm3-2b'), isFalse);
     });
 
-    test('the Smart slot is a temporary Nanbeige4.3 3B Q4_K_M try', () {
+    test('the Smart slot is Nanbeige 4.3 3B Q4_K_M', () {
       final smart = ModelService.getAllModels().firstWhere(
         (model) => model.id == 'nomad-smart-nanbeige43-3b',
       );

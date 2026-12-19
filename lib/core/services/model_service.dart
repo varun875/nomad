@@ -52,7 +52,7 @@ class ModelService {
       name: 'Nomad Smart',
       baseModel: 'Nanbeige4.3 3B (Q4_K_M)',
       description:
-          'Temporary try of Nanbeige4.3-3B Q4_K_M in the Smart slot. Text only. The file is 2.6 GB, so a 6 GB phone may crawl or get killed while it loads.',
+          'Nanbeige 4.3 3B for harder questions and longer reasoning. Text only. The file is 2.6 GB, so a 6 GB phone can slow down or get killed while it loads.',
       sizeMB: 2664,
       totalBytes: 2793675360,
       requiredRAM: 7,
