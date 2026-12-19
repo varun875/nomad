@@ -12,6 +12,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import androidx.core.view.WindowCompat
 import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
@@ -46,6 +47,14 @@ class MainActivity : FlutterActivity() {
         if (savedInstanceState == null) captureAssistantLaunch(intent)
         else pendingLaunch = savedInstanceState.getBundle("nomad.pendingAssistant")
         super.onCreate(savedInstanceState)
+        // Draw behind the gesture pill and the three-button bar. Flutter pads
+        // interactive content with the resulting inset; the bars themselves stay
+        // transparent so the app background peeks through.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

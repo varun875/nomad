@@ -12,6 +12,7 @@ import '../../core/models/hf_model.dart';
 import '../../core/models/download_status.dart';
 import '../../core/providers/download_provider.dart';
 import '../../core/theme/nomad_theme.dart';
+import '../../core/theme/system_bars.dart';
 import '../../core/widgets/nomad_widgets.dart';
 import '../../core/widgets/nomad_animations.dart';
 import '../../l10n/app_localizations.dart';
@@ -99,11 +100,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
         .toList();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness:
-            brightness == Brightness.dark ? Brightness.light : Brightness.dark,
-      ),
+      value: nomadSystemOverlay(brightness),
       child: Scaffold(
         backgroundColor: nomad.background,
         body: Stack(
