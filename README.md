@@ -18,17 +18,19 @@
 
 Nomad runs quantized LLMs directly on your device using llamadart (llama.cpp bindings). No account, no cloud inference, no telemetry. When you want freshness, its agentic web search decides when to look something up and answers from live results — local privacy, live knowledge.
 
+Published releases are Android APKs. The same repository also builds a desktop app, including Windows CUDA.
+
 ## Why Nomad
 
 | | |
 |---|---|
 | 🧠 **Local LLM chat** | Streaming responses from models that live on your device |
-| 👁 **Vision** | Attach an image; every model tier is multimodal |
-| 🌐 **Agentic web search** | TinyFish (default), DuckDuckGo, self-hosted SearXNG, or Brave (BYOK) |
-| 🎙 **Nomad Voice** | A conversational voice assistant with real turn-taking |
-| 🛠 **App builder** | Describe a mini-app; Nomad Lite writes, previews, and saves it |
+| 👁 **Vision** | Attach an image on Lite, Steady, or Pro. Smart is text only |
+| 🌐 **Agentic web search** | DuckDuckGo by default, or TinyFish, self-hosted SearXNG, or Brave (BYOK) |
+| 🎙 **Nomad Voice** | On-device Moonshine and Kokoro by default, with real turn-taking |
+| 🛠 **App builder** | Describe a mini-app; the selected model writes, previews, and saves it |
 | 🌍 **Localized** | Full UI in English, Spanish, French, German, Italian, Chinese |
-| 📱 **Low-RAM first** | Engineered for 2–6 GB phones, not just flagships |
+| 📱 **Low-RAM first** | Engineered for 3–6 GB phones, not just flagships |
 
 ## Models
 
@@ -39,7 +41,9 @@ Four tiers, downloaded straight from Hugging Face inside the app via the public 
 | **Nomad Lite** | Qwen 3.5 0.8B | 533 MB | 3 GB+ | Vision-capable, ultra-fast |
 | **Nomad Steady** | LFM3-VL-2B | 1.0 GB | 4 GB+ | Multimodal reasoning, vision, video understanding |
 | **Nomad Smart** | Nanbeige 4.3 3B | 2.6 GB | 7 GB+ | Text chat and reasoning |
-| **Nomad Pro** | Ternary Bonsai 2.5 27B | 7.3 GB | 16 GB | Agentic ternary powerhouse: FP16-level tool calling, 262K context |
+| **Nomad Pro** | Ternary Bonsai 2.5 27B | 7.3 GB | 16 GB | Vision, coding, and tool use |
+
+Nomad itself uses a smaller context window than a model's advertised maximum: about 1536–4096 tokens on phones, and up to 8192 on desktop.
 
 ## Install
 
@@ -53,7 +57,7 @@ git clone https://github.com/varun875/nomad.git
 cd nomad
 flutter pub get
 flutter run   # on a connected device
-flutter build apk --release --split-per-abi
+flutter build apk --release --split-per-abi --target-platform android-arm64
 ```
 
 Release signing uses `android/key.properties` + a personal keystore, both gitignored:
@@ -67,9 +71,9 @@ Create `android/key.properties` with `storePassword`, `keyPassword`,
 `keyAlias=nomad`, and `storeFile=nomad-release.jks`. Losing the keystore means
 existing installs can never be updated, so back it up.
 
-Every push to `master` runs tests and builds split-per-abi APKs via GitHub
+Every push to `master` runs tests and builds the arm64 release APK via GitHub
 Actions ([latest runs](https://github.com/varun875/nomad/actions)); tag pushes
-draft a release with the APKs attached.
+draft a release with that APK attached.
 
 </details>
 
@@ -85,7 +89,7 @@ For the Android system shortcut, use **Settings → Digital Assistant** to selec
 - Questions use your selected downloaded model and are saved in conversation history. Enable **Web search** in the voice panel when you want the model to look up current information.
 - Common English phone commands work without a model: "open YouTube", "set a timer for ten minutes", "set an alarm for 7:30 AM", "navigate to the nearest pharmacy", "open Wi-Fi settings", "call 555 123 4567", "text 555 123 4567 saying I'm running late", "play music", "turn it up", "mute", "how much battery do I have?", "open example.com", and "what time is it?". The same commands work when typed, and the model can request any of them through the `phone_action` tool for other phrasings.
 - Timers/alarms open the device's Clock app with the requested details; calls open the dialer, texts open Messages with the number and body filled in, and settings commands open the relevant controls rather than claiming to toggle restricted Android settings. Media and volume commands send standard playback keys and change only the media stream, which some players or devices may ignore while Do Not Disturb is active.
-- Recognition uses an installed system speech provider (such as Google's or Samsung's). Its language packs, network requirements, and offline support depend on that provider. Playback prefers an installed local TTS voice matching the device language.
+- On-device voice is on by default. Moonshine listens and Kokoro speaks, both in English, and the words show up while you talk. The first use downloads those voice files. Turn **On-device voice** off in Settings to use the phone's system speech recognizer and system TTS voice instead.
 - Permission, missing-provider, language, network, model, and playback errors have visible recovery controls. Voice uses temporary audio focus and never changes alarm, ringtone, or notification volume.
 
 Automated tests exercise late recognition results, interruption, playback completion, permission recovery, navigation, and assistant launches. A real Android device is still needed to verify microphone acoustics, OEM assistant gestures, Bluetooth routing, and the device's recognition/Clock apps.
@@ -95,14 +99,16 @@ Automated tests exercise late recognition results, interruption, playback comple
 <details>
 <summary><strong>Agentic web search</strong></summary>
 
-Toggle the globe icon and Nomad becomes an agent — it decides when to search, calls a `web_search` tool, reads the results, and answers based on what it found:
+Toggle the globe icon and Nomad becomes an agent — it decides when to search, calls a `web_search` tool, reads the results, and answers based on what it found.
 
-- **TinyFish** — live, uncached browser-rendered search, 100% free via Monid, no anti-bot blocks (default)
-- **DuckDuckGo** — zero-config HTML scraper fallback
-- **SearXNG** — self-host an instance, point Nomad at your URL (LAN instances like `http://192.168.1.10:8888` work; Android 17 needs the local-network permission the app declares)
+Search backends, highest priority first:
+
 - **Brave Search API** — optional bring-your-own key in Settings; no API key is ever bundled in the APK
+- **SearXNG** — self-host an instance, point Nomad at your URL (LAN instances like `http://192.168.1.10:8888` work; Android 17 needs the local-network permission the app declares)
+- **TinyFish** — used when a Monid key is saved in Settings
+- **DuckDuckGo** — zero-config HTML scraper, and the default when no key or SearXNG URL is saved
 
-When search is off, downloaded-model text inference runs locally. Speech recognition follows the device's speech-provider settings and may still require a connection.
+When search is off, downloaded-model text inference runs locally. On-device voice stays on the phone after its first download. The system speech provider, if selected, may still require a connection.
 
 </details>
 
@@ -111,10 +117,10 @@ When search is off, downloaded-model text inference runs locally. Speech recogni
 
 Smooth at the low end, not just on flagships: big-core-aware thread detection (avoids the MediaTek efficiency-core scheduling collapse), flash attention + quantized KV cache (≈50% less RAM), lazy vision-encoder loading on constrained devices, adaptive streaming throttle, and serialized model loads to prevent native OOM spikes.
 
-Phones with 4 GB RAM or less load models on demand rather than preloading them at startup. Onboarding recommends Lite; the full Models catalog remains visible, but the low-memory runtime rejects incompatible or oversized models without deleting their downloads.
+Phones with 4 GB RAM or less load models on demand rather than preloading them at startup. Onboarding shows the full lineup and pre-selects the highest model that fits the phone's RAM. The Models catalog stays visible, and the low-memory runtime rejects incompatible or oversized models without deleting their downloads.
 
 - Android free-memory checks reserve 512 MiB beyond the model file size and 256 MiB beyond an additional vision projector. These are conservative estimates, not measured peak-memory guarantees.
-- Vision processes one image at a time, with gallery inputs resized to at most 512 x 512. The projector is released after a response, cancellation, or generation error, while the text model stays available.
+- On a low-memory phone, vision takes one image at a time, with gallery inputs resized to at most 512 x 512. On phones with 6 GB RAM or less, the projector is released after a response, cancellation, or generation error, while the text model stays available.
 - Model loads and disposal are serialized. A second response cannot race the current native decode. Backgrounding a low-memory phone or receiving a memory-pressure signal requests release once inference is idle.
 - The image cache is capped at 24 MiB / 50 entries on low-memory phones, parsed-reply caches have a source-text budget, and streaming UI updates are coalesced to at most 10 per second during generation.
 
@@ -125,14 +131,14 @@ Real-device validation is still required: profile sustained chat, image requests
 <details>
 <summary><strong>Context management & long responses</strong></summary>
 
-Nomad proactively monitors its context window. When it hits 70% capacity, older conversation turns are automatically summarized into a compact history — no context overflows, no lost memory. Text streams in live as it's generated, and responses that get cut off automatically continue where they left off so no output is lost.
+Nomad proactively monitors its context window. When it hits 70% capacity, older conversation turns are automatically summarized into a compact history. Text streams in live as it's generated. On desktop, a reply that stops at the length limit can continue from where it left off. On Android phones with 8 GB RAM or less, Nomad keeps the text already on screen.
 
 </details>
 
 <details>
 <summary><strong>Nomad Code Server (desktop)</strong></summary>
 
-Nomad's desktop app stores downloaded models in `Documents/Nomad/models`, which can also be served to coding tools through the standalone OpenAI-compatible API in [`server/`](server/README.md). Start it with Dart and point OpenCode or another harness at `http://127.0.0.1:8787/v1`. The server exposes downloaded models through `/v1/models` and text chat through `/v1/chat/completions`.
+Nomad's desktop app stores downloaded models in `Documents/Nomad/models`, which can also be served to coding tools through the standalone OpenAI-compatible API in [`server/`](server/README.md). Set `NOMAD_API_KEY`, start the server with Dart, and point OpenCode or another harness at `http://127.0.0.1:8787/v1`, using that key as the provider API key. The server exposes downloaded models through `/v1/models` and text chat through `/v1/chat/completions`.
 
 </details>
 
@@ -147,12 +153,16 @@ lib/
 │   ├── models/                  # Model & conversation data structures
 │   ├── services/
 │   │   ├── inference_service.dart   # llama.cpp streaming inference, threading
-│   │   ├── model_service.dart       # RAM-filtered model catalog
-│   │   ├── search_service.dart      # DuckDuckGo / SearXNG (free)
+│   │   ├── model_service.dart       # Model catalog and download URLs
+│   │   ├── search_service.dart      # DuckDuckGo, TinyFish, SearXNG, Brave
 │   │   ├── performance_service.dart # Device-tier detection for effects/perf
 │   │   ├── memory_service.dart      # Local recall store
+│   │   ├── desktop_gpu_service.dart # Windows Vulkan default and optional CUDA
 │   │   ├── voice_session_controller.dart # Voice turn-taking, cancellation, recovery
 │   │   ├── assistant_platform_service.dart # Android launches and phone actions
+│   │   ├── phone_actions.dart       # Device actions shared by voice and chat
+│   │   ├── moonshine_speech_input.dart # On-device English listener
+│   │   ├── kokoro_speech_output.dart   # On-device English speaker
 │   │   ├── speech_input_service.dart # System speech-recognition adapter
 │   │   └── tts_service.dart         # Locale-aware, cancellable spoken replies
 │   ├── providers/               # Riverpod state (downloads, models, chats)
@@ -161,15 +171,16 @@ lib/
 ├── features/
 │   ├── onboarding/              # Welcome flow + model selection
 │   ├── chat/                    # Main chat, streaming, voice live mode
+│   ├── code/                    # Local code editor and model help
 │   ├── models/                  # Download library + storage info
-│   ├── creations/               # App builder gallery, editor, preview
+│   ├── creations/               # App builder gallery and preview
 │   ├── skills/                  # Tools & agent registry
 │   ├── you/                     # Personalization
-│   └── settings/                # Cache, search keys, about, version
-├── l10n/                        # ARB + generated Dart (6 languages)
-└── assets/
-    ├── images/                  # SVG icons
-    └── icon/                    # App icon (PNG)
+│   └── settings/                # Cache, search keys, voice, about, version
+└── l10n/                        # ARB + generated Dart (6 languages)
+assets/
+├── images/                      # SVG icons
+└── icon/                        # App icon (PNG)
 ```
 
 | Layer       | Choice                          |
@@ -180,8 +191,9 @@ lib/
 | Local DB    | Hive + SharedPreferences        |
 | AI Engine   | llama.cpp via llamadart         |
 | Downloads   | background_downloader           |
-| Search      | TinyFish / DuckDuckGo / SearXNG / Brave (BYOK) |
-| WebView     | webview_flutter (creation preview) |
+| Search      | DuckDuckGo / TinyFish / SearXNG / Brave (BYOK) |
+| Voice       | Moonshine + Kokoro, or the system voice |
+| WebView     | webview_flutter, plus WebView2 on Windows |
 | Fonts       | Instrument Sans (Google Fonts)  |
 | Icons       | Custom SVGs + Material Symbols  |
 
@@ -192,7 +204,7 @@ lib/
 - **No account** — download and start using immediately
 - **Local inference** — model inference runs locally via llama.cpp
 - **No telemetry** — zero analytics, zero tracking
-- **Offline text chat** — downloaded-model text chat works without internet. Web search and the selected system speech provider may send requests over the network.
+- **Offline text chat** — downloaded-model text chat works without internet. Web search may send requests over the network. On-device voice downloads Moonshine and Kokoro on first use, then stays on the phone. The system speech provider, if selected, may also use the network.
 
 ## What's new in v0.3.0
 
