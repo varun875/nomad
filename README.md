@@ -47,7 +47,7 @@ Nomad itself uses a smaller context window than a model's advertised maximum: ab
 
 ## Install
 
-Grab the latest arm64-v8a APK from [Releases](https://github.com/varun875/nomad/releases) and sideload it (`adb install -r app-arm64-v8a-release.apk`, or open it on your phone). Release builds are signed with the project's release keystore, so upgrades install over previous release-signed versions.
+Grab the latest arm64-v8a APK from [Releases](https://github.com/varun875/nomad/releases) and sideload it (`adb install -r app-arm64-v8a-release.apk`, or open it on your phone). The published APK is signed with the project's release keystore, so it upgrades an earlier release-signed install.
 
 <details>
 <summary><strong>Build from source</strong></summary>
@@ -60,7 +60,7 @@ flutter run   # on a connected device
 flutter build apk --release --split-per-abi --target-platform android-arm64
 ```
 
-Release signing uses `android/key.properties` + a personal keystore, both gitignored:
+A release build uses `android/key.properties` and a personal keystore when those files are present. Both are gitignored. Without them, Gradle signs with the debug key, and that APK cannot upgrade a release-signed install:
 
 ```sh
 keytool -genkey -v -keystore android/app/nomad-release.jks -keyalg RSA \
@@ -73,7 +73,9 @@ existing installs can never be updated, so back it up.
 
 Every push to `master` runs tests and builds the arm64 release APK via GitHub
 Actions ([latest runs](https://github.com/varun875/nomad/actions)); tag pushes
-draft a release with that APK attached.
+draft a release with that APK attached. When the release signing secrets are
+set, CI signs the APK with the project keystore. Without those secrets, the
+build falls back to the debug key.
 
 </details>
 
