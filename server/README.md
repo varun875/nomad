@@ -7,7 +7,7 @@ Standalone desktop API server for GGUF models downloaded by Nomad. It serves the
 - Dart SDK 3.10.7 or newer
 - A downloaded Nomad model
 
-Nomad desktop stores new model downloads in `Documents/Nomad/models`. Existing downloads in `Documents/models` are also discovered. You can pass another directory with `--models-dir`.
+Nomad desktop stores new model downloads in `Documents/Nomad/models`. Existing downloads in `Documents/models` are also discovered. You can pass another directory with `--models-dir`. The server offers the Nomad model files it finds there, named by catalog id such as `nomad-steady-lfm3-2b.gguf`. Nomad Steady is Liquid Fusion VL 2B.
 
 ## Run
 

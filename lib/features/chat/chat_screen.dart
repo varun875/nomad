@@ -393,7 +393,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           imagePaths: imagePaths,
           audioPaths: audioPaths,
           tools: tools,
-          // LFM3-VL-2B thinks by default. Spoken answers skip reasoning: the
+          // Liquid Fusion VL 2B thinks by default. Spoken answers skip reasoning: the
           // budget closes the reasoning block immediately so Nomad Voice (and
           // voice quick-search queries) reply without a thinking phase.
           thinkingBudget:

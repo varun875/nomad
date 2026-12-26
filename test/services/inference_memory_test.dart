@@ -136,6 +136,10 @@ void main() {
           InferenceService.allocationError(
               ramGB: 4, allocationBytes: 533 * mib),
           isNull);
+      expect(
+          InferenceService.allocationError(
+              ramGB: 4, allocationBytes: 1099628224),
+          isNull);
     });
 
     test('projector checks only charge the additional allocation', () {

@@ -17,7 +17,7 @@ class ModelService {
         '${documents.path}/${isDesktop ? 'Nomad/models' : 'models'}');
   }
 
-  // Nomad lineup (Unsloth, Liquid AI, Finn Technologies & PrismML GGUFs)
+  // Nomad lineup (Unsloth, Liquid Fusion, Nanbeige & PrismML GGUFs)
   static final List<HFModel> _allModels = [
     HFModel(
       id: 'nomad-lite-qwen-3.5-0.8b',
@@ -36,12 +36,12 @@ class ModelService {
     HFModel(
       id: 'nomad-steady-lfm3-2b',
       name: 'Nomad Steady',
-      baseModel: 'LFM3-VL-2B (QAD Q4_0)',
+      baseModel: 'Liquid Fusion VL 2B (Q4_K_M)',
       description:
-          'Liquid AI LFM3-VL-2B - multimodal reasoning, vision, video understanding and spatial reasoning. The Quantization-Aware Distilled Q4_0 checkpoint recovers Q4_0 accuracy while staying fast on ARM dot-product silicon.',
-      sizeMB: 1001,
-      totalBytes: 1049615648,
-      mmprojBytes: 203031872,
+          'Liquid Fusion VL 2B, a community fusion of Liquid AI LFM3-1.7B and LFM3-VL-2B. Vision, video, and tool use in one 2B model. The phone download is the Q4_K_M file.',
+      sizeMB: 1049,
+      totalBytes: 1099628224,
+      mmprojBytes: 378996320,
       requiredRAM: 4,
       speed: 4.5,
       quality: 4.6,
@@ -146,7 +146,7 @@ class ModelService {
   /// touching platform channels.
   ///
   /// 3GB: Nomad Lite
-  /// 4GB: Nomad Lite + Nomad Steady (LFM3-VL-2B)
+  /// 4GB: Nomad Lite + Nomad Steady (Liquid Fusion VL 2B)
   /// 7GB: + Nomad Smart
   /// 16GB+: All models including Nomad Pro (Ternary Bonsai 2.5 27B)
   static List<HFModel> filterByRam(List<HFModel> models, int ramGB) {
@@ -188,7 +188,7 @@ class ModelService {
       case 'nomad-lite-qwen-3.5-0.8b':
         return 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf';
       case 'nomad-steady-lfm3-2b':
-        return 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/LFM3-VL-2B-QAD-Q4_0.gguf';
+        return 'https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B/resolve/main/Liquid-Fusion-VL-2B-Q4_K_M.gguf';
       case 'nomad-smart-nanbeige43-3b':
         return 'https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF/resolve/main/Nanbeige4.3-3B-Q4_K_M.gguf';
       case 'nomad-pro-bonsai25-27b':
@@ -203,7 +203,7 @@ class ModelService {
       case 'nomad-lite-qwen-3.5-0.8b':
         return 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf';
       case 'nomad-steady-lfm3-2b':
-        return 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/mmproj-LFM3-VL-2B-Q8_0.gguf';
+        return 'https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B/resolve/main/mmproj-Liquid-Fusion-VL-2B-F16.gguf';
       case 'nomad-smart-nanbeige43-3b':
         return null;
       case 'nomad-pro-bonsai25-27b':
@@ -221,7 +221,7 @@ class ModelService {
       case 'nomad-lite-qwen-3.5-0.8b':
         return 'unsloth/Qwen3.5-0.8B-GGUF';
       case 'nomad-steady-lfm3-2b':
-        return 'LiquidAI/LFM3-VL-2B-GGUF';
+        return 'adriandj3/Liquid-Fusion-VL-2B';
       case 'nomad-smart-nanbeige43-3b':
         return 'Nanbeige/Nanbeige4.3-3B-GGUF';
       case 'nomad-pro-bonsai25-27b':
@@ -236,7 +236,7 @@ class ModelService {
       case 'nomad-lite-qwen-3.5-0.8b':
         return 'Qwen3.5-0.8B-Q4_K_M.gguf';
       case 'nomad-steady-lfm3-2b':
-        return 'LFM3-VL-2B-QAD-Q4_0.gguf';
+        return 'Liquid-Fusion-VL-2B-Q4_K_M.gguf';
       case 'nomad-smart-nanbeige43-3b':
         return 'Nanbeige4.3-3B-Q4_K_M.gguf';
       case 'nomad-pro-bonsai25-27b':
@@ -256,7 +256,7 @@ class ModelService {
     'nomad-lite-qwen-3.5-0.8b':
         'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
     'nomad-steady-lfm3-2b':
-        '621c455376cb96a20891697deb9975c6fb47dd5ea98ed3ad1f3b7e8f24f0b1e6',
+        '1e6ff29fd5e3748de091724ec6ff6ede22102668c10ce7cf45eefe014c44d670',
     'nomad-smart-nanbeige43-3b':
         '13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8',
     'nomad-pro-bonsai25-27b':
@@ -269,7 +269,7 @@ class ModelService {
     'nomad-lite-qwen-3.5-0.8b':
         '56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453',
     'nomad-steady-lfm3-2b':
-        'c5c5b58d544a18da919172d2d0368090ea1a4a351b6feb7f8a326a264a5918ab',
+        'af1c740ea59f8bb935a18f6113dada82485dbc6e20b1f8839276ee9538f9eb6d',
     'nomad-pro-bonsai25-27b':
         '6807ede61d570bb86ba34b756a0fa109edc33668604de867c6ea6d8f1d631903',
   };
