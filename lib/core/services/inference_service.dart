@@ -315,9 +315,11 @@ class InferenceService {
   }) {
     if (ramGB > 4) return null;
     const mib = 1024 * 1024;
+    // 1100 MiB leaves room for the Liquid Fusion VL 2B Q4_K_M file
+    // (about 1049 MiB) and still rejects the larger Smart and Pro files.
     if (!projector &&
         ((requiredRAM != null && requiredRAM > ramGB) ||
-            allocationBytes > 1024 * mib)) {
+            allocationBytes > 1100 * mib)) {
       return 'This model is too large for the safe profile on a $ramGB GB phone. '
           'Choose Nomad Lite. Your downloaded file is kept.';
     }
@@ -618,9 +620,18 @@ class InferenceService {
       final directory = await ModelService.getModelDirectory();
       final modelPath =
           '${directory.path}/${modelId.replaceAll('/', '_')}.gguf';
-      if (await File(modelPath).exists()) {
-        await loadModel(modelPath);
+      final file = File(modelPath);
+      if (!await file.exists()) return;
+      // A catalog swap keeps the same file name. Skip warmup when the bytes
+      // on disk are still the previous Steady weights.
+      for (final model in ModelService.getAllModels()) {
+        if (model.id == modelId &&
+            model.totalBytes != null &&
+            await file.length() != model.totalBytes) {
+          return;
+        }
       }
+      await loadModel(modelPath);
     } catch (_) {
       // Silently ignore — inference will lazy-load if warmup fails
     }

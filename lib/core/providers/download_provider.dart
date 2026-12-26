@@ -62,6 +62,74 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
           m,
       ...hived.where((h) => !state.any((m) => m.id == h.id)),
     ];
+    _refreshInstalledCatalog();
+  }
+
+  /// Hive stores the catalog fields from the download that is already on the
+  /// phone. When Steady changes weights, an old file must not stay marked
+  /// installed under the new name.
+  void _refreshInstalledCatalog() {
+    final box = Hive.box('models');
+    final next = <HFModel>[];
+    for (final model in state) {
+      HFModel? catalog;
+      for (final candidate in ModelService.getAllModels()) {
+        if (candidate.id == model.id) catalog = candidate;
+      }
+      if (catalog == null) {
+        next.add(model);
+        continue;
+      }
+      final refreshed = model.copyWith(
+        name: catalog.name,
+        baseModel: catalog.baseModel,
+        description: catalog.description,
+        sizeMB: catalog.sizeMB,
+        requiredRAM: catalog.requiredRAM,
+        speed: catalog.speed,
+        quality: catalog.quality,
+        capabilities: catalog.capabilities,
+        totalBytes: catalog.totalBytes,
+        mmprojBytes: catalog.mmprojBytes,
+      );
+      if (refreshed.downloaded && !_installedFilesMatch(refreshed, catalog)) {
+        _deleteInstalledFiles(refreshed);
+        unawaited(box.delete(model.id));
+        continue;
+      }
+      next.add(refreshed);
+      unawaited(box.put(model.id, refreshed.toJson()));
+    }
+    state = next;
+  }
+
+  bool _installedFilesMatch(HFModel model, HFModel catalog) {
+    final path = model.localPath;
+    if (path == null) return false;
+    final file = File(path);
+    if (!file.existsSync()) return false;
+    final expected = catalog.totalBytes;
+    if (expected != null && file.lengthSync() != expected) return false;
+    final projectorBytes = catalog.mmprojBytes;
+    if (projectorBytes == null) return true;
+    final projector = File(path.replaceAll('.gguf', '.mmproj'));
+    return projector.existsSync() && projector.lengthSync() == projectorBytes;
+  }
+
+  void _deleteInstalledFiles(HFModel model) {
+    final path = model.localPath;
+    if (path == null) return;
+    if (InferenceService().isLoaded && InferenceService().modelPath == path) {
+      unawaited(InferenceService().unloadModel());
+    }
+    for (final candidate in [path, path.replaceAll('.gguf', '.mmproj')]) {
+      final file = File(candidate);
+      if (file.existsSync()) {
+        try {
+          file.deleteSync();
+        } catch (_) {}
+      }
+    }
   }
 
 
@@ -220,7 +288,7 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     final filename = '${model.id.replaceAll('/', '_')}.gguf';
 
     // Flux-style: direct public HF CDN URL, no Authorization header.
-    // All Nomad models are on public Unsloth/Finn repos (resolve/main),
+    // All Nomad models are on public Hugging Face repos (resolve/main),
     // so anonymous CloudFront is fastest - no token throttle or extra hop.
     // Four parallel range requests. Hugging Face's CDN supports them, and
     // the 5–7 GB Smart / Pro files are the ones that feel the difference.
