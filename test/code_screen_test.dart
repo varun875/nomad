@@ -9,6 +9,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:llamadart/llamadart.dart';
 import 'package:nomad/core/models/hf_model.dart';
 import 'package:nomad/core/providers/model_provider.dart';
+import 'package:nomad/core/services/assistant_harness.dart';
 import 'package:nomad/core/services/inference_service.dart';
 import 'package:nomad/core/theme/nomad_theme.dart';
 import 'package:nomad/core/widgets/nomad_widgets.dart';
@@ -52,6 +53,36 @@ class _Inference extends Fake implements InferenceService {
   Future<void> cancelGeneration() async {
     nativeCancels++;
   }
+
+  @override
+  Future<void> beginChat({
+    required String modelId,
+    required String prompt,
+    String? localPath,
+    String? systemPrompt,
+    List<Map<String, String>> history = const [],
+    int maxTokens = 4096,
+    List<String>? imagePaths,
+    List<String>? audioPaths,
+    ThinkingBudget? thinkingBudget,
+    List<ToolDefinition>? tools,
+  }) async {}
+
+  @override
+  Stream<SingleTurnEvent> runSingleTurn({List<ToolDefinition>? tools}) async* {}
+
+  @override
+  void recordAssistantToolCalls(List<ToolCallRequest> calls) {}
+
+  @override
+  void recordToolResult({
+    required String id,
+    required String name,
+    required String result,
+  }) {}
+
+  @override
+  Future<void> endChat() async {}
 }
 
 // Match Nomad's surfaces without fetching Google Fonts in widget tests.

@@ -22,12 +22,7 @@ class LicenseEntry {
 
 class NomadLicenses {
   static const List<LicenseEntry> all = [
-    LicenseEntry(
-      id: 'nomad',
-      name: 'Nomad',
-      type: 'MIT',
-      text: _mitText,
-    ),
+    LicenseEntry(id: 'nomad', name: 'Nomad', type: 'MIT', text: _mitText),
     LicenseEntry(
       id: 'qwen',
       name: 'Qwen 3.5',
@@ -35,10 +30,22 @@ class NomadLicenses {
       text: _apacheText,
     ),
     LicenseEntry(
-      id: 'gemma',
-      name: 'Gemma 4',
-      type: 'Gemma Terms of Use',
-      text: _gemmaText,
+      id: 'nanbeige',
+      name: 'Nanbeige 4.3 3B',
+      type: 'Apache 2.0',
+      text: _apacheText,
+    ),
+    LicenseEntry(
+      id: 'liquid-fusion',
+      name: 'Liquid Fusion VL 2B',
+      type: 'LFM Open License v1.0',
+      text: _lfmText,
+    ),
+    LicenseEntry(
+      id: 'bonsai',
+      name: 'Ternary Bonsai 2.5 27B',
+      type: 'Apache 2.0',
+      text: _apacheText,
     ),
   ];
 
@@ -176,126 +183,76 @@ License.
 END OF TERMS AND CONDITIONS
 ''';
 
-const _gemmaText = '''
-Gemma Terms of Use
+const _lfmText = '''
+LFM Open License v1.0
 
-Last modified: April 1, 2024
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-By using, reproducing, modifying, distributing, performing or displaying any
-portion or element of Gemma, Model Derivatives including via any Hosted
-Service, (each as defined below) (collectively, the "Gemma Services") or
-otherwise accepting the terms of this Agreement, you agree to be bound by
-this Agreement.
+1. Definitions.
 
-Section 1: Definitions
+"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by this document.
 
-1.1 "Agreement" or "Gemma Terms of Use" means these terms and conditions
-that govern the use, reproduction, Distribution or modification of the Gemma
-Services and any terms and conditions incorporated by reference.
+"Licensor" shall mean Liquid AI, Inc.
 
-1.2 "Distribution" or "Distribute" means any transmission, publication, or
-other sharing of Gemma or Model Derivatives to a third party, including by
-providing or making Gemma or its functionality available as a hosted service
-via API, web access, or any other electronic or remote means ("Hosted
-Service").
+"Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, "control" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
 
-1.3 "Gemma" means the set of machine learning language models, trained model
-weights and parameters identified at ai.google.dev/gemma, regardless of the
-source that you obtained it from.
+"You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
 
-1.4 "Google" means Google LLC.
+"Source" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.
 
-1.5 "Model Derivatives" means all (i) modifications to Gemma, (ii) works
-based on Gemma, or (iii) any other machine learning model which is created
-by transfer of patterns of the weights, parameters, operations, or Output of
-Gemma, to that model in order to cause that model to perform similarly to
-Gemma, including distillation methods that use intermediate data
-representations or methods based on the generation of synthetic data Outputs
-by Gemma for training that model. For clarity, Outputs by themselves are not
-deemed Model Derivatives.
+"Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.
 
-1.6 "Output" means the information content output of Gemma or a Model
-Derivative that results from operating or otherwise using Gemma or the Model
-Derivative, including via a Hosted Service.
+"Work" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work.
 
-Section 2: License Rights and Redistribution
+"Derivative Works" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.
 
-2.1 License. Subject to your compliance with this Agreement, Google grants
-you a non-exclusive, worldwide, non-transferable, royalty-free, revocable
-license to use, reproduce, Distribute, create Model Derivatives of, and make
-modifications to, Gemma.
+"Contribution" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, "submitted" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as "Not a Contribution."
 
-2.2 Restrictions. You may not, and will not permit, assist or cause any
-third party to use, Distribute, copy, modify, or create Model Derivatives
-of, Gemma or Model Derivatives:
+"Contributor" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.
 
-(a) for any Prohibited Use as set forth in the Gemma Prohibited Use
-Policy available at ai.google.dev/gemma/prohibited_use_policy
-("Prohibited Use Policy");
+"Commercial Use" shall mean any use of the Work for direct or indirect commercial advantage or monetary compensation.
 
-(b) in violation of applicable laws and regulations (including trade
-compliance laws and regulations) or in violation of third party
-rights, including, but not limited to, intellectual property,
-privacy, and/or other proprietary rights; or
+"Qualified Non-Profit Organization" shall mean a Legal Entity that is organized and operated exclusively for religious, charitable, scientific, testing for public safety, literary, or educational purposes, and which is exempt from federal income tax under Section 501(c)(3) of the United States Internal Revenue Code of 1986, as amended, or any equivalent non-profit or charitable organization in a foreign jurisdiction.
 
-(c) to generate content used to defame, harass, abuse, threaten, or
-mislead any person.
+"Non-Commercial or Research Purposes" shall mean purposes that do not involve any use of the Work or a Derivative Work for Commercial Use.
 
-2.3 Attribution. You must retain in all copies of Gemma or Model Derivatives
-that you Distribute the following attribution notice within a "Notice" text
-file distributed as a part of such copies: "Gemma is provided under and
-subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms".
+"Threshold" shall mean annual revenue of 10 million United States dollars (\$10,000,000) or more.
 
-2.4 Updates. Google may update Gemma from time to time. You must make
-reasonable efforts to use the latest version of Gemma.
+2. Grant of Copyright License. Subject to the terms and conditions of this License, including the Commercial Use limitation set forth in Section 5, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
 
-Section 3: Disclaimer of Warranty
+3. Grant of Patent License. Subject to the terms and conditions of this License, including the Commercial Use limitation set forth in Section 5, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.
 
-UNLESS REQUIRED BY APPLICABLE LAW, GEMMA AND ANY OUTPUTS AND RESULTS
-THEREFROM ARE PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
-AND GOOGLE DISCLAIMS ALL WARRANTIES OF ANY KIND, BOTH EXPRESS AND IMPLIED,
-INCLUDING, WITHOUT LIMITATION, ANY WARRANTIES OF TITLE, MERCHANTABILITY,
-NONINFRINGEMENT OR FITNESS FOR A PARTICULAR PURPOSE. YOU ARE SOLELY
-RESPONSIBLE FOR DETERMINING THE APPROPRIATENESS OF USING OR REDISTRIBUTING
-GEMMA AND ASSUME ANY RISKS ASSOCIATED WITH YOUR USE OF GEMMA AND ANY OUTPUTS
-AND RESULTS.
+4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:
 
-Section 4: Limitation of Liability
+(a) You must give any other recipients of the Work or Derivative Works a copy of this License; and
 
-TO THE FULLEST EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT AND UNDER NO
-LEGAL THEORY, WHETHER IN TORT (INCLUDING NEGLIGENCE), PRODUCT LIABILITY, OR
-OTHERWISE SHALL GOOGLE OR ITS AFFILIATES BE LIABLE FOR ANY DIRECT, INDIRECT,
-SPECIAL, INCIDENTAL, EXEMPLARY, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR LOST
-PROFITS OF ANY KIND ARISING FROM THIS AGREEMENT OR RELATED TO THE GEMMA
-SERVICES, EVEN IF GOOGLE OR ITS AFFILIATES HAVE BEEN ADVISED OF THE
-POSSIBILITY OF SUCH DAMAGES.
+(b) You must cause any modified files to carry prominent notices stating that You changed the files; and
 
-Section 5: Term, Termination, and Survival
+(c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and
 
-5.1 Term. The term of this Agreement will commence upon your acceptance of
-this Agreement and will continue in full force and effect until terminated
-in accordance with the terms of this Agreement.
+(d) If the Work includes a "NOTICE" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.
 
-5.2 Termination. Google may terminate this Agreement if you are in breach of
-any term of this Agreement. Upon termination of this Agreement, you must
-delete and cease use and Distribution of all copies of Gemma and Model
-Derivatives in your possession or control. Sections 1, 2.2, 3, 4, 5.2, 5.3,
-6, 7, 8 and 9 shall survive the termination of this Agreement.
+You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.
 
-Section 6: Governing Law and Jurisdiction
+5. Commercial Use Limitation.
 
-This Agreement will be governed by the laws of the State of California
-without regard to choice of law principles. The UN Convention on Contracts
-for the International Sale of Goods does not apply to this Agreement. The
-state and federal courts of Santa Clara County, California shall have
-exclusive jurisdiction of any dispute arising out of this Agreement.
+(a) The rights granted under this License for Commercial Use are conditioned upon You or Your Legal Entity not exceeding the Threshold.
 
-Section 7: Modifications and Updates
+(b) Any Commercial Use of the Work or a Derivative Work by a Legal Entity that exceeds the Threshold is not licensed under this Agreement.
 
-Google may modify this Agreement from time to time by posting a revised
-version. By continuing to use or access the Gemma Services after the
-revisions come into effect, you agree to be bound by the revised Agreement.
+(c) The Threshold shall not apply to a Qualified Non-Profit Organization's use of the Work or a Derivative Work for Non-Commercial or Research Purposes.
 
-For the most recent version of these terms, please visit:
-ai.google.dev/gemma/terms
+6. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.
+
+7. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except for the reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.
+
+8. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.
+
+9. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.
+
+10. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
+
+11. Termination. This License will terminate automatically and immediately if You fail to comply with any of its terms and conditions. Upon termination, You must cease all use of the Work and any Derivative Works and delete all copies in Your possession.
+
+END OF TERMS AND CONDITIONS
 ''';
