@@ -39,11 +39,13 @@ Four tiers, downloaded straight from Hugging Face inside the app via the public 
 | Model | Base | Size | RAM | What it's good at |
 |-------|------|------|-----|-------------------|
 | **Nomad Lite** | Qwen 3.5 0.8B | 533 MB | 3 GB+ | Vision-capable, ultra-fast |
-| **Nomad Steady** | LFM3-VL-2B | 1.0 GB | 4 GB+ | Multimodal reasoning, vision, video understanding |
+| **Nomad Steady** | Liquid Fusion VL 2B | 1.1 GB | 4 GB+ | Vision, video, and tool use |
 | **Nomad Smart** | Nanbeige 4.3 3B | 2.6 GB | 7 GB+ | Text chat and reasoning |
 | **Nomad Pro** | Ternary Bonsai 2.5 27B | 7.3 GB | 16 GB | Vision, coding, and tool use |
 
 Nomad itself uses a smaller context window than a model's advertised maximum: about 1536–4096 tokens on phones, and up to 8192 on desktop.
+
+Steady downloads `Liquid-Fusion-VL-2B-Q4_K_M.gguf` and its vision projector from [adriandj3/Liquid-Fusion-VL-2B](https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B). That file is a community fusion of Liquid AI LFM3-1.7B and LFM3-VL-2B. The published v0.3.0 APK still ships the earlier LFM3-VL-2B Steady weights. A phone that already has those weights needs to download Steady again after this catalog change.
 
 ## Install
 

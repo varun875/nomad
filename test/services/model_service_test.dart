@@ -130,38 +130,38 @@ void main() {
       );
     });
 
-    test('configures Nomad Steady as LFM3-VL-2B', () {
+    test('configures Nomad Steady as Liquid Fusion VL 2B', () {
       final models = ModelService.getAllModels();
       final steady = models.firstWhere((m) => m.id == 'nomad-steady-lfm3-2b');
       expect(steady.name, 'Nomad Steady');
-      expect(steady.baseModel, 'LFM3-VL-2B (QAD Q4_0)');
+      expect(steady.baseModel, 'Liquid Fusion VL 2B (Q4_K_M)');
       expect(steady.requiredRAM, 4);
-      expect(steady.sizeMB, 1001);
-      expect(steady.totalBytes, 1049615648);
-      expect(steady.mmprojBytes, 203031872);
+      expect(steady.sizeMB, 1049);
+      expect(steady.totalBytes, 1099628224);
+      expect(steady.mmprojBytes, 378996320);
       expect(
         ModelService.getDownloadUrl('nomad-steady-lfm3-2b'),
-        'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/LFM3-VL-2B-QAD-Q4_0.gguf',
+        'https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B/resolve/main/Liquid-Fusion-VL-2B-Q4_K_M.gguf',
       );
       expect(
         ModelService.getMmprojUrl('nomad-steady-lfm3-2b'),
-        'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main/mmproj-LFM3-VL-2B-Q8_0.gguf',
+        'https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B/resolve/main/mmproj-Liquid-Fusion-VL-2B-F16.gguf',
       );
       expect(
         ModelService.repoFor('nomad-steady-lfm3-2b'),
-        'LiquidAI/LFM3-VL-2B-GGUF',
+        'adriandj3/Liquid-Fusion-VL-2B',
       );
       expect(
         ModelService.filenameFor('nomad-steady-lfm3-2b'),
-        'LFM3-VL-2B-QAD-Q4_0.gguf',
+        'Liquid-Fusion-VL-2B-Q4_K_M.gguf',
       );
       expect(
         ModelService.pinnedSha256For('nomad-steady-lfm3-2b'),
-        '621c455376cb96a20891697deb9975c6fb47dd5ea98ed3ad1f3b7e8f24f0b1e6',
+        '1e6ff29fd5e3748de091724ec6ff6ede22102668c10ce7cf45eefe014c44d670',
       );
       expect(
         ModelService.pinnedMmprojSha256For('nomad-steady-lfm3-2b'),
-        'c5c5b58d544a18da919172d2d0368090ea1a4a351b6feb7f8a326a264a5918ab',
+        'af1c740ea59f8bb935a18f6113dada82485dbc6e20b1f8839276ee9538f9eb6d',
       );
     });
   });
