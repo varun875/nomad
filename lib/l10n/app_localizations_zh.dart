@@ -320,4 +320,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get modelDoesNotSupportImageInput => '该模型不支持图片输入。';
+
+  @override
+  String get update => '更新';
+
+  @override
+  String get updateAvailable => '有可用更新';
+
+  @override
+  String updateModelQuestion(String model) {
+    return '更新 $model？';
+  }
+
+  @override
+  String updateModelMessage(String model, String baseModel, String size) {
+    return '这会用 $baseModel 替换已安装的 $model 文件。下载大小约为 $size，若模型带有视觉投影文件也会一并计入。更新开始后会删除当前文件，$model 仍保持选中。下载会遵循仅 Wi-Fi 设置。';
+  }
+
+  @override
+  String get updateSteadyNote => 'Liquid Fusion VL 2B 是新的 Steady 模型。它保留视觉和工具调用，并且这次下载比手机上的 LFM3-VL-2B 文件更大。';
 }

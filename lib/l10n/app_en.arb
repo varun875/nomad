@@ -244,5 +244,22 @@
   "modelDoesNotSupportImageInput": "This model does not support image input.",
   "@modelDoesNotSupportImageInput": {
     "description": "Shown when the selected model cannot process image attachments"
-  }
+  },
+  "update": "Update",
+  "updateAvailable": "Update available",
+  "updateModelQuestion": "Update {model}?",
+  "@updateModelQuestion": {
+    "placeholders": {
+      "model": { "type": "String" }
+    }
+  },
+  "updateModelMessage": "This replaces the installed {model} files with {baseModel}. The download is about {size}, including the vision projector when the model has one. The current files are removed when the update starts, and {model} stays selected. Downloads follow the Wi-Fi-only setting.",
+  "@updateModelMessage": {
+    "placeholders": {
+      "model": { "type": "String" },
+      "baseModel": { "type": "String" },
+      "size": { "type": "String" }
+    }
+  },
+  "updateSteadyNote": "Liquid Fusion VL 2B is the new Steady model. It keeps vision and tool use, and this download is larger than the LFM3-VL-2B files on this phone."
 }

@@ -320,4 +320,23 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modelDoesNotSupportImageInput => 'Ce modèle ne prend pas en charge les images.';
+
+  @override
+  String get update => 'Mettre à jour';
+
+  @override
+  String get updateAvailable => 'Mise à jour disponible';
+
+  @override
+  String updateModelQuestion(String model) {
+    return 'Mettre à jour $model ?';
+  }
+
+  @override
+  String updateModelMessage(String model, String baseModel, String size) {
+    return 'Cela remplace les fichiers installés de $model par $baseModel. Le téléchargement fait environ $size, projecteur de vision compris lorsque le modèle en a un. Les fichiers actuels sont supprimés au début de la mise à jour, et $model reste sélectionné. Les téléchargements suivent le réglage Wi-Fi uniquement.';
+  }
+
+  @override
+  String get updateSteadyNote => 'Liquid Fusion VL 2B est le nouveau modèle Steady. Il conserve la vision et l\'usage d\'outils, et ce téléchargement est plus volumineux que les fichiers LFM3-VL-2B de ce téléphone.';
 }

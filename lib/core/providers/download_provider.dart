@@ -66,17 +66,22 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
   }
 
   /// Hive stores the catalog fields from the download that is already on the
-  /// phone. When Steady changes weights, an old file must not stay marked
-  /// installed under the new name.
+  /// phone. A newer catalog entry stays available as an update. The old files
+  /// keep working until the user chooses to replace them.
   void _refreshInstalledCatalog() {
     final box = Hive.box('models');
     final next = <HFModel>[];
     for (final model in state) {
-      HFModel? catalog;
-      for (final candidate in ModelService.getAllModels()) {
-        if (candidate.id == model.id) catalog = candidate;
-      }
+      final catalog = ModelService.catalogModel(model.id);
       if (catalog == null) {
+        next.add(model);
+        continue;
+      }
+      if (model.downloaded && !_installedFilesPresent(model)) {
+        unawaited(box.delete(model.id));
+        continue;
+      }
+      if (model.downloaded && !_installedFilesMatch(model, catalog)) {
         next.add(model);
         continue;
       }
@@ -92,15 +97,24 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
         totalBytes: catalog.totalBytes,
         mmprojBytes: catalog.mmprojBytes,
       );
-      if (refreshed.downloaded && !_installedFilesMatch(refreshed, catalog)) {
-        _deleteInstalledFiles(refreshed);
-        unawaited(box.delete(model.id));
-        continue;
-      }
       next.add(refreshed);
       unawaited(box.put(model.id, refreshed.toJson()));
     }
     state = next;
+  }
+
+  bool installedModelNeedsUpdate(HFModel model) {
+    if (!model.downloaded) return false;
+    final catalog = ModelService.catalogModel(model.id);
+    if (catalog == null) return false;
+    if (ModelService.hasCatalogUpdate(model)) return true;
+    return _installedFilesPresent(model) && !_installedFilesMatch(model, catalog);
+  }
+
+  bool _installedFilesPresent(HFModel model) {
+    final path = model.localPath;
+    if (path == null) return false;
+    return File(path).existsSync();
   }
 
   bool _installedFilesMatch(HFModel model, HFModel catalog) {
@@ -115,24 +129,6 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
     final projector = File(path.replaceAll('.gguf', '.mmproj'));
     return projector.existsSync() && projector.lengthSync() == projectorBytes;
   }
-
-  void _deleteInstalledFiles(HFModel model) {
-    final path = model.localPath;
-    if (path == null) return;
-    if (InferenceService().isLoaded && InferenceService().modelPath == path) {
-      unawaited(InferenceService().unloadModel());
-    }
-    for (final candidate in [path, path.replaceAll('.gguf', '.mmproj')]) {
-      final file = File(candidate);
-      if (file.existsSync()) {
-        try {
-          file.deleteSync();
-        } catch (_) {}
-      }
-    }
-  }
-
-
 
   Future<void> _setupDownloader() async {
     try {
@@ -693,6 +689,32 @@ class DownloadNotifier extends StateNotifier<List<HFModel>> {
       }
       return m;
     }).toList();
+  }
+
+  /// Replaces an installed model with the current catalog files.
+  ///
+  /// Returns an error message when the update cannot start. The current files
+  /// stay in place until this method begins the replacement.
+  Future<String?> updateModel(String id) async {
+    final catalog = ModelService.catalogModel(id);
+    if (catalog == null) return 'This model is no longer in the catalog.';
+    if (InferenceService().isGenerating) {
+      return 'Stop the current reply before updating this model.';
+    }
+    final installed = state.where((model) => model.id == id);
+    if (installed.isEmpty || !installed.first.downloaded) {
+      return 'Download this model before updating it.';
+    }
+    await deleteModel(id);
+    await startDownloadWithUrl(
+      catalog.copyWith(
+        downloaded: false,
+        downloadStatus: DownloadStatus.none,
+        progress: 0,
+      ),
+      ModelService.getDownloadUrl(id),
+    );
+    return null;
   }
 
   Future<void> deleteModel(String id) async {
