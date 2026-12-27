@@ -38,7 +38,7 @@ class ModelService {
       name: 'Nomad Steady',
       baseModel: 'Liquid Fusion VL 2B (Q4_K_M)',
       description:
-          'Liquid Fusion VL 2B, a community fusion of Liquid AI LFM3-1.7B and LFM3-VL-2B. Vision, video, and tool use in one 2B model. The phone download is the Q4_K_M file.',
+          'Liquid Fusion VL 2B, a community fusion of Liquid AI LFM3-1.7B and LFM3-VL-2B. Vision and tool use in one 2B model. The phone download is the Q4_K_M file.',
       sizeMB: 1049,
       totalBytes: 1099628224,
       mmprojBytes: 378996320,

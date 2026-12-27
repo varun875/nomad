@@ -16,7 +16,7 @@
 
 > **Derived from [Finn Technologies Flux](https://github.com/Finn-Technologies/flux)** — Nomad builds on Flux's offline-first architecture, retaining its llamadart engine, vision pipeline, and agentic search while adding P-core-aware threading, lazy vision loading, and low-RAM hardening for 4–6 GB devices.
 
-Nomad runs quantized LLMs directly on your device using llamadart (llama.cpp bindings). No account, no cloud inference, no telemetry. When you want freshness, its agentic web search decides when to look something up and answers from live results — local privacy, live knowledge.
+Nomad runs quantized LLMs directly on your device using llamadart (llama.cpp bindings). No account, no cloud inference, no telemetry. When web search is on, Nomad can look something up and answer from live results.
 
 Published releases are Android APKs. The same repository also builds a desktop app, including Windows CUDA.
 
@@ -39,13 +39,13 @@ Four tiers, downloaded straight from Hugging Face inside the app via the public 
 | Model | Base | Size | RAM | What it's good at |
 |-------|------|------|-----|-------------------|
 | **Nomad Lite** | Qwen 3.5 0.8B | 533 MB | 3 GB+ | Vision-capable, ultra-fast |
-| **Nomad Steady** | Liquid Fusion VL 2B | 1.1 GB | 4 GB+ | Vision, video, and tool use |
+| **Nomad Steady** | Liquid Fusion VL 2B | 1.0 GB | 4 GB+ | Vision and tool use |
 | **Nomad Smart** | Nanbeige 4.3 3B | 2.6 GB | 7 GB+ | Text chat and reasoning |
-| **Nomad Pro** | Ternary Bonsai 2.5 27B | 7.3 GB | 16 GB | Vision, coding, and tool use |
+| **Nomad Pro** | Ternary Bonsai 2.5 27B | 7.1 GB | 16 GB | Vision, coding, and tool use |
 
 Nomad itself uses a smaller context window than a model's advertised maximum: about 1536–4096 tokens on phones, and up to 8192 on desktop.
 
-Steady downloads `Liquid-Fusion-VL-2B-Q4_K_M.gguf` and its vision projector from [adriandj3/Liquid-Fusion-VL-2B](https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B). That file is a community fusion of Liquid AI LFM3-1.7B and LFM3-VL-2B. The published v0.3.0 APK still ships the earlier LFM3-VL-2B Steady weights. A phone that already has those weights needs to download Steady again after this catalog change.
+Steady downloads `Liquid-Fusion-VL-2B-Q4_K_M.gguf` (1,099,628,224 bytes) and its vision projector from [adriandj3/Liquid-Fusion-VL-2B](https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B). That file is a community fusion of Liquid AI LFM3-1.7B and LFM3-VL-2B. Chat attachments are images. The published v0.3.0 APK still ships the earlier LFM3-VL-2B Steady weights. A phone that already has those weights needs to download Steady again after this catalog change. The harness and Liquid Fusion catalog on `master` are also newer than that APK.
 
 ## Install
 
@@ -103,12 +103,12 @@ Automated tests exercise late recognition results, interruption, playback comple
 <details>
 <summary><strong>Agentic web search</strong></summary>
 
-Toggle the globe icon and Nomad becomes an agent — it decides when to search, calls a `web_search` tool, reads the results, and answers based on what it found.
+Toggle the globe icon and Nomad can search. A skill switch that is off stays off. For an enabled tool, the wording of the message decides whether that tool is offered on the turn, and the model can then call it. Tool status shows as chips beside the reply. The bubble, saved history, and spoken answer keep the prose.
 
 Search backends, highest priority first:
 
 - **Brave Search API** — optional bring-your-own key in Settings; no API key is ever bundled in the APK
-- **SearXNG** — self-host an instance, point Nomad at your URL (LAN instances like `http://192.168.1.10:8888` work; Android 17 needs the local-network permission the app declares)
+- **SearXNG** — self-host an instance, point Nomad at your URL (LAN instances like `http://192.168.1.10:8888` work. This build targets Android 16, and LAN access uses the internet permission. The manifest also declares `ACCESS_LOCAL_NETWORK` for a later Android 17 target.)
 - **TinyFish** — used when a Monid key is saved in Settings
 - **DuckDuckGo** — zero-config HTML scraper, and the default when no key or SearXNG URL is saved
 
@@ -119,7 +119,7 @@ When search is off, downloaded-model text inference runs locally. On-device voic
 <details>
 <summary><strong>Built for 4 GB phones</strong></summary>
 
-Smooth at the low end, not just on flagships: big-core-aware thread detection (avoids the MediaTek efficiency-core scheduling collapse), flash attention + quantized KV cache (≈50% less RAM), lazy vision-encoder loading on constrained devices, adaptive streaming throttle, and serialized model loads to prevent native OOM spikes.
+Smooth at the low end, not just on flagships: Nomad counts cores within 90% of the fastest core as performance cores. Decode uses 2 threads when there is 1 performance core, 4 threads when there are 2, and otherwise the performance-core count, capped at 8. Prompt reading uses every core, up to 16. The same rule runs on Snapdragon, MediaTek, and other Android chips. Decode stays on that smaller thread count because spilling onto slower cores can slow the reply, and on some MediaTek phones it can collapse throughput. Nomad sets the thread count and leaves core placement to the operating system. If Android does not expose core frequencies, Nomad falls back to a processor-count estimate that leaves headroom for the UI. Flash attention and a quantized KV cache cut RAM, vision loads on demand on phones with 8 GB RAM or less, streaming UI updates are throttled, and model loads are serialized to prevent native OOM spikes.
 
 Phones with 4 GB RAM or less load models on demand rather than preloading them at startup. Onboarding shows the full lineup and pre-selects the highest model that fits the phone's RAM. The Models catalog stays visible, and the low-memory runtime rejects incompatible or oversized models without deleting their downloads.
 
@@ -135,7 +135,7 @@ Real-device validation is still required: profile sustained chat, image requests
 <details>
 <summary><strong>Context management & long responses</strong></summary>
 
-Nomad proactively monitors its context window. When it hits 70% capacity, older conversation turns are automatically summarized into a compact history. Text streams in live as it's generated. On desktop, a reply that stops at the length limit can continue from where it left off. On Android phones with 8 GB RAM or less, Nomad keeps the text already on screen.
+Nomad proactively monitors its context window. When it hits 70% capacity, older conversation turns are automatically summarized into a compact history. Text streams in live as it's generated. On desktop, and on phones with more than 8 GB RAM, a reply that looks cut off can continue from where it left off. On Android phones with 8 GB RAM or less, Nomad keeps the text already on screen.
 
 </details>
 
@@ -157,6 +157,8 @@ lib/
 │   ├── models/                  # Model & conversation data structures
 │   ├── services/
 │   │   ├── inference_service.dart   # llama.cpp streaming inference, threading
+│   │   ├── assistant_harness.dart   # Tool loop, chips, budgets, and Stop
+│   │   ├── tool_router.dart         # Which tools a chat turn may offer
 │   │   ├── model_service.dart       # Model catalog and download URLs
 │   │   ├── search_service.dart      # DuckDuckGo, TinyFish, SearXNG, Brave
 │   │   ├── performance_service.dart # Device-tier detection for effects/perf
@@ -212,6 +214,8 @@ assets/
 
 ## What's new in v0.3.0
 
+The published APK is still v0.3.0. `master` also has Liquid Fusion VL 2B for Steady, and the chat harness that keeps tool status out of the reply.
+
 - **On-device voice.** Moonshine listens and Kokoro speaks on the phone, and the words show up while you talk.
 - **Chat speed.** The tok/s number counts the reply after the first word, so the wait while the model reads your prompt is left out.
 - **Desktop CUDA.** Nomad can use an NVIDIA GPU, fits the model to free VRAM, and falls back to Vulkan or the CPU if CUDA cannot load.
@@ -219,6 +223,11 @@ assets/
 - **Stop.** Stop cancels the model, including while it is still reading the prompt.
 - **Downloads.** Android 14 no longer kills a model download as soon as it starts.
 - **Nomad Smart.** Smart is Nanbeige 4.3 3B. It is text only.
+
+## On master after v0.3.0
+
+- **Nomad Steady.** Steady now downloads Liquid Fusion VL 2B. A phone with the earlier LFM3-VL-2B files needs to download Steady again.
+- **Chat harness.** Tool chips stay beside the reply. Saved history and spoken answers keep the prose. Stop cancels a turn while a tool is running.
 
 ## License
 
