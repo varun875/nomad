@@ -708,6 +708,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This model does not support image input.'**
   String get modelDoesNotSupportImageInput;
+
+  /// No description provided for @update.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get update;
+
+  /// No description provided for @updateAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Update available'**
+  String get updateAvailable;
+
+  /// No description provided for @updateModelQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Update {model}?'**
+  String updateModelQuestion(String model);
+
+  /// No description provided for @updateModelMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This replaces the installed {model} files with {baseModel}. The download is about {size}, including the vision projector when the model has one. The current files are removed when the update starts, and {model} stays selected. Downloads follow the Wi-Fi-only setting.'**
+  String updateModelMessage(String model, String baseModel, String size);
+
+  /// No description provided for @updateSteadyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Liquid Fusion VL 2B is the new Steady model. It keeps vision and tool use, and this download is larger than the LFM3-VL-2B files on this phone.'**
+  String get updateSteadyNote;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

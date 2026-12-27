@@ -105,5 +105,10 @@
   "modelDoesNotSupportImageInput": "该模型不支持图片输入。",
   "@modelDoesNotSupportImageInput": {
     "description": "Shown when the selected model cannot process image attachments"
-  }
+  },
+  "update": "更新",
+  "updateAvailable": "有可用更新",
+  "updateModelQuestion": "更新 {model}？",
+  "updateModelMessage": "这会用 {baseModel} 替换已安装的 {model} 文件。下载大小约为 {size}，若模型带有视觉投影文件也会一并计入。更新开始后会删除当前文件，{model} 仍保持选中。下载会遵循仅 Wi-Fi 设置。",
+  "updateSteadyNote": "Liquid Fusion VL 2B 是新的 Steady 模型。它保留视觉和工具调用，并且这次下载比手机上的 LFM3-VL-2B 文件更大。"
 }

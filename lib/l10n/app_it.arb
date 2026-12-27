@@ -105,5 +105,10 @@
   "modelDoesNotSupportImageInput": "Questo modello non supporta le immagini.",
   "@modelDoesNotSupportImageInput": {
     "description": "Shown when the selected model cannot process image attachments"
-  }
+  },
+  "update": "Aggiorna",
+  "updateAvailable": "Aggiornamento disponibile",
+  "updateModelQuestion": "Aggiornare {model}?",
+  "updateModelMessage": "Questo sostituisce i file installati di {model} con {baseModel}. Il download è di circa {size}, incluso il proiettore visivo quando il modello ne ha uno. I file attuali vengono rimossi all'avvio dell'aggiornamento e {model} resta selezionato. I download rispettano l'impostazione Solo Wi-Fi.",
+  "updateSteadyNote": "Liquid Fusion VL 2B è il nuovo modello Steady. Mantiene visione e uso degli strumenti, e questo download è più grande dei file LFM3-VL-2B su questo telefono."
 }

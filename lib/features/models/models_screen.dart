@@ -158,7 +158,12 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                         if (i > 0) const SizedBox(height: 12),
                         _ModelCard(
                           model: installed[i],
+                          catalog: ModelService.catalogModel(installed[i].id),
+                          hasUpdate: ref
+                              .read(downloadProvider.notifier)
+                              .installedModelNeedsUpdate(installed[i]),
                           onPrimaryTap: () => _confirmDelete(installed[i]),
+                          onUpdateTap: () => _confirmUpdate(installed[i]),
                           isDownloadingHere: false,
                         ),
                       ],
@@ -213,6 +218,49 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     final url = ModelService.getDownloadUrl(model.id);
     ref.read(downloadProvider.notifier).startDownloadWithUrl(model, url);
     HapticFeedback.lightImpact();
+  }
+
+  Future<void> _confirmUpdate(HFModel model) async {
+    final catalog = ModelService.catalogModel(model.id);
+    if (catalog == null) return;
+    final ram = await ModelService.getDeviceRAM();
+    if (!mounted) return;
+    final proceed = await confirmHeavyModelLoad(context, catalog, ram);
+    if (!proceed || !mounted) return;
+
+    final loc = AppLocalizations.of(context)!;
+    final downloadBytes = (catalog.totalBytes ?? catalog.sizeMB * 1024 * 1024) +
+        (catalog.mmprojBytes ?? 0);
+    final size = _formatDownloadSize(downloadBytes);
+    final steadyNote = model.id == 'nomad-steady-lfm3-2b'
+        ? ' ${loc.updateSteadyNote}'
+        : '';
+    _showConfirm(
+      title: loc.updateModelQuestion(model.name),
+      content:
+          '${loc.updateModelMessage(model.name, catalog.baseModel ?? catalog.name, size)}$steadyNote',
+      actionText: loc.update,
+      onAction: () async {
+        final error =
+            await ref.read(downloadProvider.notifier).updateModel(model.id);
+        if (!mounted) return;
+        if (error != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error)),
+          );
+          return;
+        }
+        _downloadingIds.add(model.id);
+        HapticFeedback.lightImpact();
+      },
+    );
+  }
+
+  String _formatDownloadSize(int bytes) {
+    if (bytes >= 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+    }
+    return '${(bytes / (1024 * 1024)).round()} MB';
   }
 
   void _confirmDelete(HFModel model) {
@@ -375,12 +423,18 @@ class _StorageCard extends StatelessWidget {
 
 class _ModelCard extends StatefulWidget {
   final HFModel model;
+  final HFModel? catalog;
+  final bool hasUpdate;
   final VoidCallback onPrimaryTap;
+  final VoidCallback? onUpdateTap;
   final bool isDownloadingHere;
 
   const _ModelCard({
     required this.model,
+    this.catalog,
+    this.hasUpdate = false,
     required this.onPrimaryTap,
+    this.onUpdateTap,
     required this.isDownloadingHere,
   });
 
@@ -574,6 +628,23 @@ class _ModelCardState extends State<_ModelCard> {
                 ),
               ),
               const SizedBox(width: 8),
+              if (widget.hasUpdate && widget.onUpdateTap != null) ...[
+                BouncyTap(
+                  onTap: widget.onUpdateTap,
+                  scaleDown: 0.86,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: nomad.textPrimary.withValues(alpha: 0.05),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.system_update_alt_rounded,
+                        size: 18, color: nomad.textPrimary),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
               BouncyTap(
                 onTap: widget.onPrimaryTap,
                 scaleDown: 0.86,
@@ -615,6 +686,14 @@ class _ModelCardState extends State<_ModelCard> {
               ),
             ],
           ),
+          if (widget.hasUpdate && widget.catalog != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${loc.updateAvailable} · ${widget.catalog!.baseModel ?? widget.catalog!.name} · ${_formatSize(widget.catalog!.sizeMB)}',
+              style: textTheme.bodySmall
+                  ?.copyWith(fontSize: 11, color: nomad.textSecondary),
+            ),
+          ],
           if (isDownloading) ...[
             const SizedBox(height: 10),
             Text(

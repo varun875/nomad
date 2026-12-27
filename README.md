@@ -45,7 +45,7 @@ Four tiers, downloaded straight from Hugging Face inside the app via the public 
 
 Nomad itself uses a smaller context window than a model's advertised maximum: about 1536–4096 tokens on phones, and up to 8192 on desktop.
 
-Steady downloads `Liquid-Fusion-VL-2B-Q4_K_M.gguf` (1,099,628,224 bytes) and its vision projector from [adriandj3/Liquid-Fusion-VL-2B](https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B). That file is a community fusion of Liquid AI LFM3-1.7B and LFM3-VL-2B. Chat attachments are images. The published v0.3.0 APK still ships the earlier LFM3-VL-2B Steady weights. A phone that already has those weights needs to download Steady again after this catalog change. The harness and Liquid Fusion catalog on `master` are also newer than that APK.
+Steady downloads `Liquid-Fusion-VL-2B-Q4_K_M.gguf` (1,099,628,224 bytes) and its vision projector from [adriandj3/Liquid-Fusion-VL-2B](https://huggingface.co/adriandj3/Liquid-Fusion-VL-2B). That file is a community fusion of Liquid AI LFM3-1.7B and LFM3-VL-2B. Chat attachments are images. The published v0.3.0 APK still ships the earlier LFM3-VL-2B Steady weights. A phone that already has those weights keeps them after this catalog change, and Models shows an Update action for Liquid Fusion VL 2B. The harness and Liquid Fusion catalog on `master` are also newer than that APK.
 
 ## Install
 
@@ -226,7 +226,7 @@ The published APK is still v0.3.0. `master` also has Liquid Fusion VL 2B for Ste
 
 ## On master after v0.3.0
 
-- **Nomad Steady.** Steady now downloads Liquid Fusion VL 2B. A phone with the earlier LFM3-VL-2B files needs to download Steady again.
+- **Nomad Steady.** Steady now downloads Liquid Fusion VL 2B. A phone with the earlier LFM3-VL-2B files can keep chatting offline, and Models offers an Update for the new weights.
 - **Chat harness.** Tool chips stay beside the reply. Saved history and spoken answers keep the prose. Stop cancels a turn while a tool is running.
 
 ## License

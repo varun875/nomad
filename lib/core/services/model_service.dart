@@ -174,6 +174,34 @@ class ModelService {
   /// Get all models (for settings/models page)
   static List<HFModel> getAllModels() => List.from(_allModels);
 
+  static HFModel? catalogModel(String id) {
+    for (final model in _allModels) {
+      if (model.id == id) return model;
+    }
+    return null;
+  }
+
+  /// True when an installed download is older than the current catalog entry.
+  ///
+  /// A finished download may store either the model-file size or the combined
+  /// model-plus-projector size on [HFModel.totalBytes], so both count as a
+  /// match for the current catalog.
+  static bool hasCatalogUpdate(HFModel installed) {
+    if (!installed.downloaded) return false;
+    final catalog = catalogModel(installed.id);
+    if (catalog == null) return false;
+    if (installed.baseModel != catalog.baseModel) return true;
+    if (installed.mmprojBytes != catalog.mmprojBytes) return true;
+    final installedBytes = installed.totalBytes;
+    final catalogBytes = catalog.totalBytes;
+    if (installedBytes == null || catalogBytes == null) {
+      return installed.sizeMB != catalog.sizeMB;
+    }
+    if (installedBytes == catalogBytes) return false;
+    final combined = catalogBytes + (catalog.mmprojBytes ?? 0);
+    return installedBytes != combined;
+  }
+
   /// Whether the model takes audio input directly (omni models) instead of
   /// relying on the device's speech recognizer.
   static bool supportsAudio(String modelId) {
