@@ -7,11 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'desktop_gpu_service.dart';
 import 'device_info_service.dart';
 import 'model_service.dart';
+import 'assistant_harness.dart';
 import 'performance_service.dart';
 import '../utils/logger.dart';
 import '../utils/pre_load_cleanup.dart';
 
-class InferenceService {
+class InferenceService implements SingleTurnInference {
   static const generationThreadsPreference = 'inferenceGenerationThreads';
 
   /// SharedPreferences key counting in-flight native model loads. A counter
@@ -27,10 +28,10 @@ class InferenceService {
     bool? mobile,
     Future<int> Function()? readRam,
     Future<DeviceMemory?> Function()? readMemory,
-  })  : _engineFactory = engineFactory ?? (() => LlamaEngine(LlamaBackend())),
-        _isMobile = mobile ?? (Platform.isAndroid || Platform.isIOS),
-        _readRam = readRam ?? ModelService.getDeviceRAM,
-        _readMemory = readMemory ?? DeviceInfo.memorySnapshot {
+  }) : _engineFactory = engineFactory ?? (() => LlamaEngine(LlamaBackend())),
+       _isMobile = mobile ?? (Platform.isAndroid || Platform.isIOS),
+       _readRam = readRam ?? ModelService.getDeviceRAM,
+       _readMemory = readMemory ?? DeviceInfo.memorySnapshot {
     unawaited(LlamaLogging.configure(level: LlamaLogLevel.none));
   }
 
@@ -41,11 +42,11 @@ class InferenceService {
     bool mobile = true,
     Future<DeviceMemory?> Function()? readMemory,
   }) : this._internal(
-          engineFactory: engineFactory,
-          mobile: mobile,
-          readRam: () async => ramGB,
-          readMemory: readMemory ?? (() async => null),
-        );
+         engineFactory: engineFactory,
+         mobile: mobile,
+         readRam: () async => ramGB,
+         readMemory: readMemory ?? (() async => null),
+       );
 
   final LlamaEngine Function() _engineFactory;
   final bool _isMobile;
@@ -81,6 +82,7 @@ class InferenceService {
   /// only the Dart stream leaves the engine inside prompt eval, a tool call,
   /// or projector unload, so [isGenerating] stays true after the UI has moved
   /// on. The future completes when that in-flight turn releases the engine.
+  @override
   Future<void> cancelGeneration() {
     _cancelRequested = true;
     final engine = _engine;
@@ -106,6 +108,7 @@ class InferenceService {
   double get lastPromptTokPerSec => _lastPromptTokPerSec;
   double get lastOutputTokPerSec => _lastOutputTokPerSec;
   int get lastPromptTokens => _lastPromptTokens;
+
   /// Backend name the last successful load resolved to, from the
   /// engine's load report (for example "Vulkan (Vulkan0)"). Null until
   /// a report is available; Settings shows it.
@@ -278,9 +281,10 @@ class InferenceService {
     }
     final processors = Platform.numberOfProcessors;
     final threads = resolveOptimalThreads(
-        constrained: constrained,
-        processors: processors,
-        performanceCores: performanceCores);
+      constrained: constrained,
+      processors: processors,
+      performanceCores: performanceCores,
+    );
     Log.d(
       'Inference',
       'Threads: $performanceCores perf-cores/$processors cores -> $threads threads',
@@ -291,15 +295,20 @@ class InferenceService {
   Future<T> _withModelLifecycle<T>(Future<T> Function() action) {
     final result = _modelLifecycle.then((_) => action());
     // The caller gets the error; the queue itself must remain usable.
-    _modelLifecycle =
-        result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _modelLifecycle = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
     return result;
   }
 
   Future<String> loadModel(String localPath) {
     if (_generating) {
-      return Future.error(StateError(
-          'Finish or stop the current response before loading another model.'));
+      return Future.error(
+        StateError(
+          'Finish or stop the current response before loading another model.',
+        ),
+      );
     }
     return _withModelLifecycle(() => _loadModelInternal(localPath));
   }
@@ -346,14 +355,20 @@ class InferenceService {
 
     final ram = _isMobile ? await _readRam() : 0;
     int? requiredRAM;
-    final modelId =
-        localPath.replaceAll('\\', '/').split('/').last.replaceAll('.gguf', '');
+    final modelId = localPath
+        .replaceAll('\\', '/')
+        .split('/')
+        .last
+        .replaceAll('.gguf', '');
     for (final model in ModelService.getAllModels()) {
       if (model.id == modelId) requiredRAM = model.requiredRAM;
     }
     if (_isMobile) {
       final error = allocationError(
-          ramGB: ram, allocationBytes: stat.size, requiredRAM: requiredRAM);
+        ramGB: ram,
+        allocationBytes: stat.size,
+        requiredRAM: requiredRAM,
+      );
       if (error != null) throw StateError(error);
     }
 
@@ -450,8 +465,10 @@ class InferenceService {
       final setting = DesktopGpuService.readSetting(prefs);
       final cudaInstalled = DesktopGpuService.cudaModuleInstalled();
       if (setting == DesktopGpuBackendSetting.cuda && !cudaInstalled) {
-        Log.d('Inference',
-            'CUDA selected but the sidecar is not installed; using the default backend.');
+        Log.d(
+          'Inference',
+          'CUDA selected but the sidecar is not installed; using the default backend.',
+        );
       }
       requestedBackend = DesktopGpuService.resolveBackend(
         setting,
@@ -482,8 +499,9 @@ class InferenceService {
             numberOfThreadsBatch: batchThreads,
             batchSize: batchSize,
             microBatchSize: microBatchSize,
-            flashAttention:
-                isMobile ? FlashAttention.enabled : FlashAttention.auto,
+            flashAttention: isMobile
+                ? FlashAttention.enabled
+                : FlashAttention.auto,
             cacheTypeK: isMobile ? KvCacheType.q8_0 : KvCacheType.f16,
             cacheTypeV: isMobile ? KvCacheType.q8_0 : KvCacheType.f16,
             // Keep weights mmapped so Android can page out cold tensors instead
@@ -588,8 +606,10 @@ class InferenceService {
           await prefs.setInt(loadCrashGuardKey, loadCrashes);
           rethrow;
         }
-        Log.d('Inference',
-            'VRAM fit refused ${attempt.backend.name}; trying the next backend (${error.toString()}).');
+        Log.d(
+          'Inference',
+          'VRAM fit refused ${attempt.backend.name}; trying the next backend (${error.toString()}).',
+        );
       } catch (error) {
         lastError = error;
         // Vulkan and the default backend fail closed too: a missing driver
@@ -599,8 +619,10 @@ class InferenceService {
           await prefs.setInt(loadCrashGuardKey, loadCrashes);
           rethrow;
         }
-        Log.d('Inference',
-            '${attempt.backend.name} load failed; trying the next backend (${error.toString()}).');
+        Log.d(
+          'Inference',
+          '${attempt.backend.name} load failed; trying the next backend (${error.toString()}).',
+        );
       }
     }
     // Unreachable while attempts is non-empty, but the analyzer still needs
@@ -706,10 +728,7 @@ class InferenceService {
         return null;
       }
 
-      const stopSequences = [
-        "<|im_end|>",
-        "<|endoftext|>",
-      ];
+      const stopSequences = ["<|im_end|>", "<|endoftext|>"];
 
       final params = GenerationParams(
         temp: temp,
@@ -787,6 +806,8 @@ class InferenceService {
     return retained.reversed.toList();
   }
 
+  _LiveChat? _liveChat;
+
   Stream<String> streamChat({
     required String modelId,
     required String prompt,
@@ -803,19 +824,63 @@ class InferenceService {
       yield 'Error: Another response is still running. Finish or stop it before sending again.';
       return;
     }
+    try {
+      await beginChat(
+        modelId: modelId,
+        prompt: prompt,
+        localPath: localPath,
+        systemPrompt: systemPrompt,
+        history: history,
+        maxTokens: maxTokens,
+        imagePaths: imagePaths,
+        audioPaths: audioPaths,
+        thinkingBudget: thinkingBudget,
+        tools: tools,
+      );
+      await for (final event in runSingleTurn(tools: null)) {
+        if (event is SingleTurnContentDelta) {
+          yield event.text;
+        } else if (event is SingleTurnFailure) {
+          yield event.message;
+        }
+      }
+    } catch (e) {
+      final text = e.toString().replaceFirst('Bad state: ', '');
+      yield text.startsWith('Error:') ? text : 'Error: $text';
+    } finally {
+      await endChat();
+    }
+  }
+
+  @override
+  Future<void> beginChat({
+    required String modelId,
+    required String prompt,
+    String? localPath,
+    String? systemPrompt,
+    List<Map<String, String>> history = const [],
+    int maxTokens = 4096,
+    List<String>? imagePaths,
+    List<String>? audioPaths,
+    ThinkingBudget? thinkingBudget,
+    List<ToolDefinition>? tools,
+  }) async {
+    if (_generating) {
+      throw StateError(
+        'Another response is still running. Finish or stop it before sending again.',
+      );
+    }
     _setGenerating(true);
     _cancelRequested = false;
     try {
       if (localPath == null || !(await File(localPath).exists())) {
-        yield "Error: Local model file not found at $localPath.";
-        return;
+        throw StateError('Local model file not found at $localPath.');
       }
       await _withModelLifecycle(() => _loadModelInternal(localPath));
       if (_cancelRequested) return;
 
       if (_engine == null) {
-        yield "Error: Failed to load model engine.";
-        return;
+        throw StateError('Failed to load model engine.');
       }
 
       // Load the projector lazily on low-RAM phones: the mmproj was deferred
@@ -824,18 +889,19 @@ class InferenceService {
       final hasImages = imagePaths != null && imagePaths.isNotEmpty;
       if (hasImages || hasAudio) {
         if (_lowRamModel && (imagePaths?.length ?? 0) > 1) {
-          yield 'Error: Use one image at a time on a low-memory phone.';
-          return;
+          throw StateError('Use one image at a time on a low-memory phone.');
         }
         final mmProjPath = localPath.replaceAll('.gguf', '.mmproj');
-        final mediaAvailable = _availableMmProjPath != null ||
+        final mediaAvailable =
+            _availableMmProjPath != null ||
             _loadedMmProjPath != null ||
             await File(mmProjPath).exists();
         if (!mediaAvailable) {
-          yield hasAudio
-              ? "Error: The current model cannot hear audio."
-              : "Error: The current model does not support image input. Switch to a vision-capable model or remove the attached image.";
-          return;
+          throw StateError(
+            hasAudio
+                ? 'The current model cannot hear audio.'
+                : 'The current model does not support image input. Switch to a vision-capable model or remove the attached image.',
+          );
         }
         if (_availableMmProjPath != null && _loadedMmProjPath == null) {
           if (_lowRamModel) {
@@ -846,8 +912,7 @@ class InferenceService {
               projector: true,
             );
             if (error != null) {
-              yield 'Error: $error';
-              return;
+              throw StateError(error);
             }
           }
           await _engine!.loadMultimodalProjectorSource(
@@ -860,17 +925,23 @@ class InferenceService {
 
       final messages = <LlamaChatMessage>[];
 
-      final effectiveSystem = systemPrompt ??
+      final effectiveSystem =
+          systemPrompt ??
           "You are Nomad, an on-device AI. Answer concisely. Stop after answering.";
-      messages.add(LlamaChatMessage.fromText(
-        role: LlamaChatRole.system,
-        text: effectiveSystem,
-      ));
+      messages.add(
+        LlamaChatMessage.fromText(
+          role: LlamaChatRole.system,
+          text: effectiveSystem,
+        ),
+      );
 
       // Include tool definition chars so the budget doesn't under-count
       // agentic prompts.
-      final toolChars = tools?.fold<int>(
-              0, (s, t) => s + t.name.length + t.description.length + 16) ??
+      final toolChars =
+          tools?.fold<int>(
+            0,
+            (s, t) => s + t.name.length + t.description.length + 16,
+          ) ??
           0;
       // Leave room for a real reply. The old budget was a flat 55% of the
       // window for history alone, so the system prompt, tools, and the new
@@ -885,8 +956,9 @@ class InferenceService {
       final historyTokenBudget =
           contextSize - fixedTokens - outputReserve - safetyTokens;
       if (historyTokenBudget < 32) {
-        yield "Error: This chat filled the model's memory, so it can't write a reply. Start a new chat.";
-        return;
+        throw StateError(
+          "This chat filled the model's memory, so it can't write a reply. Start a new chat.",
+        );
       }
       final maxHistoryChars = (historyTokenBudget * charsPerToken).floor();
       final retainedHistory = trimHistoryForContext(history, maxHistoryChars);
@@ -895,12 +967,14 @@ class InferenceService {
         final role = turn['role'] ?? 'user';
         final content = turn['content'] ?? '';
         historyChars += content.length + role.length + 8;
-        messages.add(LlamaChatMessage.fromText(
-          role: role == 'assistant'
-              ? LlamaChatRole.assistant
-              : LlamaChatRole.user,
-          text: content,
-        ));
+        messages.add(
+          LlamaChatMessage.fromText(
+            role: role == 'assistant'
+                ? LlamaChatRole.assistant
+                : LlamaChatRole.user,
+            text: content,
+          ),
+        );
       }
 
       if (hasImages || hasAudio) {
@@ -911,15 +985,16 @@ class InferenceService {
           for (final path in audioPaths ?? const <String>[])
             LlamaAudioContent(path: path),
         ];
-        messages.add(LlamaChatMessage.withContent(
-          role: LlamaChatRole.user,
-          content: parts,
-        ));
+        messages.add(
+          LlamaChatMessage.withContent(
+            role: LlamaChatRole.user,
+            content: parts,
+          ),
+        );
       } else {
-        messages.add(LlamaChatMessage.fromText(
-          role: LlamaChatRole.user,
-          text: prompt,
-        ));
+        messages.add(
+          LlamaChatMessage.fromText(role: LlamaChatRole.user, text: prompt),
+        );
       }
 
       final totalPromptChars =
@@ -927,20 +1002,20 @@ class InferenceService {
       final estimatedPromptTokens = (totalPromptChars / charsPerToken).round();
       final rawAvailable = contextSize - estimatedPromptTokens - safetyTokens;
       if (rawAvailable < 64) {
-        Log.d('Inference',
-            'Context full: ctx=$contextSize prompt~$estimatedPromptTokens');
-        yield "Error: This chat filled the model's memory, so it can't write a reply. Start a new chat.";
-        return;
+        Log.d(
+          'Inference',
+          'Context full: ctx=$contextSize prompt~$estimatedPromptTokens',
+        );
+        throw StateError(
+          "This chat filled the model's memory, so it can't write a reply. Start a new chat.",
+        );
       }
       // A phone decoding 4096 tokens is a multi-minute reply. Cap it so a
       // rambling answer cannot sit there for ten minutes.
       final replyCap = _isMobile && maxTokens > 768 ? 768 : maxTokens;
       final availableOutputTokens = rawAvailable.clamp(64, replyCap);
 
-      const stopSequences = [
-        "<|im_end|>",
-        "<|endoftext|>",
-      ];
+      const stopSequences = ["<|im_end|>", "<|endoftext|>"];
 
       final lowEnd = _lowRamModel;
       final constrained = PerformanceService.instance.isConstrained;
@@ -961,201 +1036,177 @@ class InferenceService {
         // shown, so a later turn looks frozen and can use up the last of
         // the window before any answer appears. Spoken replies already
         // pass a zero budget; typed phone replies do the same.
-        thinkingBudget: thinkingBudget ??
+        thinkingBudget:
+            thinkingBudget ??
             (_isMobile ? const ThinkingBudget(maxTokens: 0) : null),
       );
 
-      final stopwatch = Stopwatch()..start();
-      final outputStopwatch = Stopwatch();
-      // Count the complete streamed character payload and estimate tokens
-      // once at the end. Rounding every small chunk independently can turn a
-      // perfectly valid short chunk into zero tokens and hide the final speed
-      // indicator.
-      int outputChars = 0;
       _lastOutputTokPerSec = 0;
       _lastOutputTokens = 0;
-      LlamaGenerationUsage? lastUsage;
-      bool usedBackendUsage = false;
-      bool firstTokenEmitted = false;
+      _liveChat = _LiveChat(
+        messages: messages,
+        params: baseParams,
+        estimatedPromptTokens: estimatedPromptTokens,
+      );
+    } catch (error) {
+      await endChat();
+      rethrow;
+    }
+  }
 
-      const maxToolRounds = 5;
-      int consecutiveFailures = 0;
-
-      for (int round = 0; round < maxToolRounds; round++) {
-        if (_cancelRequested) break;
-        if (round > 0) {
-          final followUpChars = messages.fold<int>(
-            0,
-            (sum, message) => sum + message.content.length,
-          );
-          if ((followUpChars / charsPerToken) >
-              contextSize - safetyTokens - 64) {
-            yield "\n\n(Stopped: this chat filled the model's memory.)";
-            break;
-          }
-        }
-        final stream = _engine!.create(
-          messages,
-          params: baseParams,
-          tools: tools,
+  @override
+  Stream<SingleTurnEvent> runSingleTurn({List<ToolDefinition>? tools}) async* {
+    final chat = _liveChat;
+    if (chat == null) {
+      yield const SingleTurnFailure('Error: The chat turn was not started.');
+      return;
+    }
+    if (_cancelRequested) return;
+    if (chat.rounds > 0) {
+      final followUpChars = chat.messages.fold<int>(
+        0,
+        (sum, message) => sum + message.content.length,
+      );
+      if ((followUpChars / 3.5) > contextSize - 128 - 64) {
+        yield const SingleTurnFailure(
+          "Error: This chat filled the model's memory, so it can't write a reply. Start a new chat.",
         );
+        return;
+      }
+    }
+    chat.rounds++;
 
-        List<LlamaCompletionChunkToolCall>? lastToolCalls;
-        bool hasEmittedContent = false;
+    try {
+      final stream = _engine!.create(
+        chat.messages,
+        params: chat.params,
+        tools: tools,
+      );
 
-        await for (final chunk in stream) {
-          if (_cancelRequested) break;
-          for (final choice in chunk.choices) {
-            if (choice.delta.content != null) {
-              final text = choice.delta.content!;
-              if (!firstTokenEmitted) {
-                final ttftMs = stopwatch.elapsedMilliseconds;
-                if (ttftMs > 0) {
-                  _lastPromptTokPerSec =
-                      estimatedPromptTokens / (ttftMs / 1000.0);
-                  Log.d(
-                    'Inference',
-                    'TTFT ${ttftMs}ms '
-                        '($estimatedPromptTokens prompt tokens -> '
-                        '${_lastPromptTokPerSec.toStringAsFixed(1)} t/s)',
-                  );
-                }
-                _lastPromptTokens = estimatedPromptTokens;
-                firstTokenEmitted = true;
-                outputStopwatch.start();
-              }
-              outputChars += text.length;
-              yield text;
-              hasEmittedContent = true;
-            }
-            if (choice.delta.toolCalls != null &&
-                choice.delta.toolCalls!.isNotEmpty) {
-              lastToolCalls = choice.delta.toolCalls;
-            }
-          }
-          if (chunk.usage != null) {
-            lastUsage = chunk.usage;
-          }
-        }
+      List<LlamaCompletionChunkToolCall>? lastToolCalls;
 
-        // Backend-measured speed: the engine's own usage counters beat the
-        // character estimate, and logging them makes Vulkan vs CUDA
-        // comparable on real hardware.
-        final usage = lastUsage;
-        final decodeTokPerSec = usage == null
-            ? null
-            : computeDecodeTokPerSec(
-                completionTokens: usage.completionTokens,
-                duration: usage.duration,
-                timeToFirstToken: usage.timeToFirstToken,
-              );
-        if (usage != null && decodeTokPerSec != null) {
-          final totalMs = usage.duration!.inMilliseconds;
-          final ttftMs = usage.timeToFirstToken?.inMilliseconds ?? 0;
-          _lastOutputTokPerSec = decodeTokPerSec;
-          _lastOutputTokens = usage.completionTokens;
-          usedBackendUsage = true;
-          Log.d(
-            'Inference',
-            'perf: ${decodeTokPerSec.toStringAsFixed(1)} tok/s '
-                '(${usage.completionTokens} tok in ${totalMs - ttftMs}ms decode, '
-                'ttft=${ttftMs}ms)',
-          );
-        }
-
+      await for (final chunk in stream) {
         if (_cancelRequested) break;
-
-        if (!hasEmittedContent && !firstTokenEmitted) {
-          final ttftMs = stopwatch.elapsedMilliseconds;
-          if (ttftMs > 0) {
-            _lastPromptTokPerSec = estimatedPromptTokens / (ttftMs / 1000.0);
+        for (final choice in chunk.choices) {
+          final thinking = choice.delta.thinking;
+          if (thinking != null && thinking.isNotEmpty) {
+            yield SingleTurnThinkingDelta(thinking);
           }
-          _lastPromptTokens = estimatedPromptTokens;
-          firstTokenEmitted = true;
-        }
-
-        // No tool calls — done
-        if (lastToolCalls == null ||
-            lastToolCalls.isEmpty ||
-            tools == null ||
-            tools.isEmpty) {
-          break;
-        }
-
-        // Too many consecutive failures — give up
-        if (consecutiveFailures >= 5) {
-          yield '\n\n(Too many tool errors. Stopping.)';
-          break;
-        }
-
-        // Add assistant message with the tool calls
-        messages.add(LlamaChatMessage.withContent(
-          role: LlamaChatRole.assistant,
-          content: [
-            for (final tc in lastToolCalls)
-              LlamaToolCallContent(
-                id: tc.id,
-                name: tc.function?.name ?? 'unknown',
-                // A small model can emit broken JSON. Decoding here used to
-                // escape the tool loop's try/catch and abort the whole turn.
-                // An empty map lets that loop report the parse error instead.
-                arguments: decodeToolArguments(tc.function?.arguments),
-                rawJson: tc.function?.arguments ?? '{}',
-              ),
-          ],
-        ));
-
-        // Execute each tool call
-        var anySuccess = false;
-        for (final tc in lastToolCalls) {
-          if (_cancelRequested) break;
-          final toolName = tc.function?.name ?? 'unknown';
-          final toolArgs = tc.function?.arguments ?? '{}';
-
-          yield '\n> *Running $toolName...*\n';
-
-          String result;
-          try {
-            final def = tools.firstWhere(
-              (t) => t.name == toolName,
-              orElse: () => throw Exception('Unknown tool: $toolName'),
-            );
-            final args = jsonDecode(toolArgs) as Map<String, dynamic>;
-            final raw = await def.invoke(args);
-            result = raw?.toString() ?? '(no output)';
-            anySuccess = true;
-          } catch (e) {
-            result = 'Error: $e';
+          if (choice.delta.content != null) {
+            final text = choice.delta.content!;
+            if (!chat.firstTokenEmitted) {
+              final ttftMs = chat.stopwatch.elapsedMilliseconds;
+              if (ttftMs > 0) {
+                _lastPromptTokPerSec =
+                    chat.estimatedPromptTokens / (ttftMs / 1000.0);
+                Log.d(
+                  'Inference',
+                  'TTFT ${ttftMs}ms '
+                      '(${chat.estimatedPromptTokens} prompt tokens -> '
+                      '${_lastPromptTokPerSec.toStringAsFixed(1)} t/s)',
+                );
+              }
+              _lastPromptTokens = chat.estimatedPromptTokens;
+              chat.firstTokenEmitted = true;
+              chat.outputStopwatch.start();
+            }
+            chat.outputChars += text.length;
+            yield SingleTurnContentDelta(text);
           }
-
-          // Show truncated result
-          final short = result.length > 400
-              ? '${result.substring(0, 400)}\n... (truncated)'
-              : result;
-          yield '$short\n';
-
-          messages.add(LlamaChatMessage.withContent(
-            role: LlamaChatRole.tool,
-            content: [
-              LlamaToolResultContent(
-                id: tc.id,
-                name: toolName,
-                result: result,
-              ),
-            ],
-          ));
+          if (choice.delta.toolCalls != null &&
+              choice.delta.toolCalls!.isNotEmpty) {
+            lastToolCalls = choice.delta.toolCalls;
+          }
         }
-
-        consecutiveFailures = anySuccess ? 0 : consecutiveFailures + 1;
+        if (chunk.usage != null) {
+          chat.lastUsage = chunk.usage;
+        }
       }
 
-      // Output speed should measure decode time only. The full stopwatch also
-      // includes prompt evaluation/TTFT, which makes fast decoders look slow
-      // whenever the conversation history is long.
-      final elapsedMs = outputStopwatch.elapsedMilliseconds;
-      final tokenCount =
-          outputChars == 0 ? 0 : (outputChars / 3.5).round().clamp(1, 1 << 31);
-      if (!usedBackendUsage && elapsedMs > 0 && tokenCount > 0) {
+      final usage = chat.lastUsage;
+      final decodeTokPerSec = usage == null
+          ? null
+          : computeDecodeTokPerSec(
+              completionTokens: usage.completionTokens,
+              duration: usage.duration,
+              timeToFirstToken: usage.timeToFirstToken,
+            );
+      if (usage != null && decodeTokPerSec != null) {
+        final totalMs = usage.duration!.inMilliseconds;
+        final ttftMs = usage.timeToFirstToken?.inMilliseconds ?? 0;
+        _lastOutputTokPerSec = decodeTokPerSec;
+        _lastOutputTokens = usage.completionTokens;
+        chat.usedBackendUsage = true;
+        Log.d(
+          'Inference',
+          'perf: ${decodeTokPerSec.toStringAsFixed(1)} tok/s '
+              '(${usage.completionTokens} tok in ${totalMs - ttftMs}ms decode, '
+              'ttft=${ttftMs}ms)',
+        );
+      }
+
+      if (_cancelRequested) return;
+      if (lastToolCalls != null && lastToolCalls.isNotEmpty) {
+        yield SingleTurnToolCalls([
+          for (final call in lastToolCalls)
+            ToolCallRequest(
+              id: call.id ?? 'tool-${chat.rounds}',
+              name: call.function?.name ?? 'unknown',
+              arguments: call.function?.arguments ?? '{}',
+            ),
+        ]);
+      }
+    } catch (e) {
+      yield SingleTurnFailure('Error: ${e.toString()}');
+    }
+  }
+
+  @override
+  void recordAssistantToolCalls(List<ToolCallRequest> calls) {
+    final chat = _liveChat;
+    if (chat == null) return;
+    chat.messages.add(
+      LlamaChatMessage.withContent(
+        role: LlamaChatRole.assistant,
+        content: [
+          for (final call in calls)
+            LlamaToolCallContent(
+              id: call.id,
+              name: call.name,
+              arguments: decodeToolArguments(call.arguments),
+              rawJson: call.arguments,
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void recordToolResult({
+    required String id,
+    required String name,
+    required String result,
+  }) {
+    final chat = _liveChat;
+    if (chat == null) return;
+    chat.messages.add(
+      LlamaChatMessage.withContent(
+        role: LlamaChatRole.tool,
+        content: [LlamaToolResultContent(id: id, name: name, result: result)],
+      ),
+    );
+  }
+
+  @override
+  Future<void> endChat() async {
+    final chat = _liveChat;
+    _liveChat = null;
+    if (chat != null) {
+      final elapsedMs = chat.outputStopwatch.elapsedMilliseconds;
+      final tokenCount = chat.outputChars == 0
+          ? 0
+          : (chat.outputChars / 3.5).round().clamp(1, 1 << 31);
+      if (!chat.usedBackendUsage && elapsedMs > 0 && tokenCount > 0) {
         _lastOutputTokPerSec = tokenCount / (elapsedMs / 1000.0);
         _lastOutputTokens = tokenCount;
         Log.d(
@@ -1164,9 +1215,8 @@ class InferenceService {
               '(${_lastOutputTokPerSec.toStringAsFixed(1)} t/s)',
         );
       }
-    } catch (e) {
-      yield "Error: ${e.toString()}";
-    } finally {
+    }
+    if (_generating) {
       await _finishGeneration();
     }
   }
@@ -1185,4 +1235,23 @@ class InferenceService {
       return <String, dynamic>{};
     }
   }
+}
+
+class _LiveChat {
+  _LiveChat({
+    required this.messages,
+    required this.params,
+    required this.estimatedPromptTokens,
+  });
+
+  final List<LlamaChatMessage> messages;
+  final GenerationParams params;
+  final int estimatedPromptTokens;
+  final Stopwatch stopwatch = Stopwatch()..start();
+  final Stopwatch outputStopwatch = Stopwatch();
+  int outputChars = 0;
+  int rounds = 0;
+  bool firstTokenEmitted = false;
+  bool usedBackendUsage = false;
+  LlamaGenerationUsage? lastUsage;
 }

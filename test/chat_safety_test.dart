@@ -12,6 +12,7 @@ import 'package:nomad/core/models/hf_model.dart';
 import 'package:nomad/core/providers/download_provider.dart';
 import 'package:nomad/core/providers/model_provider.dart';
 import 'package:nomad/core/providers/skill_provider.dart';
+import 'package:nomad/core/services/assistant_harness.dart';
 import 'package:nomad/core/services/inference_service.dart';
 import 'package:nomad/core/services/assistant_platform_service.dart';
 import 'package:nomad/core/services/voice_session_controller.dart';
@@ -71,6 +72,42 @@ class _Inference extends Fake implements InferenceService {
     histories.add(history);
     return output();
   }
+
+  @override
+  Future<void> beginChat({
+    required String modelId,
+    required String prompt,
+    String? localPath,
+    String? systemPrompt,
+    List<Map<String, String>> history = const [],
+    int maxTokens = 4096,
+    List<String>? imagePaths,
+    List<String>? audioPaths,
+    ThinkingBudget? thinkingBudget,
+    List<ToolDefinition>? tools,
+  }) async {
+    histories.add(history);
+  }
+
+  @override
+  Stream<SingleTurnEvent> runSingleTurn({List<ToolDefinition>? tools}) async* {
+    await for (final token in output()) {
+      yield SingleTurnContentDelta(token);
+    }
+  }
+
+  @override
+  void recordAssistantToolCalls(List<ToolCallRequest> calls) {}
+
+  @override
+  void recordToolResult({
+    required String id,
+    required String name,
+    required String result,
+  }) {}
+
+  @override
+  Future<void> endChat() async {}
 }
 
 class _Downloads extends StateNotifier<List<HFModel>>

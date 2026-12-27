@@ -18,7 +18,9 @@ import 'package:uuid/uuid.dart';
 import '../../core/services/assistant_platform_service.dart';
 import '../../core/services/voice_session_controller.dart';
 import '../creations/creations_screen.dart';
+import '../../core/services/assistant_harness.dart';
 import '../../core/services/inference_service.dart';
+import '../../core/services/tool_router.dart';
 import '../../core/services/memory_service.dart';
 import '../../core/services/model_service.dart';
 import '../../core/services/performance_service.dart';
@@ -217,6 +219,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   int _compactedCount = 0;
 
   final _streamingTextNotifier = ValueNotifier<String>('');
+  final _toolChipsNotifier = ValueNotifier<List<String>>(<String>[]);
+  AssistantHarness? _activeHarness;
   late final InferenceService _chatInference;
   int _generation = 0;
   StreamIterator<String>? _activeTokens;
@@ -224,6 +228,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   void _stopGeneration() {
     _shouldStop = true;
+    unawaited(_activeHarness?.cancel());
     final settled = _chatInference.cancelGeneration();
     unawaited(settled.then((_) {
       if (mounted) setState(() {});
@@ -247,6 +252,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _contextSummary = null;
     _compactedCount = 0;
     _streamingTextNotifier.value = '';
+    _toolChipsNotifier.value = <String>[];
     _liveStatsLabel = '';
     _decodeClock = null;
     _shuffleSuggestions();
@@ -383,22 +389,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     List<ToolDefinition>? tools,
   }) async {
     _decodeClock = Stopwatch();
-    final stream = ref.read(chatInferenceProvider).streamChat(
-          modelId: model.id,
-          prompt: prompt,
-          localPath: model.localPath,
-          systemPrompt: systemPrompt,
-          history: history,
-          maxTokens: voiceReply == null ? 4096 : 512,
-          imagePaths: imagePaths,
-          audioPaths: audioPaths,
-          tools: tools,
-          // Liquid Fusion VL 2B thinks by default. Spoken answers skip reasoning: the
-          // budget closes the reasoning block immediately so Nomad Voice (and
-          // voice quick-search queries) reply without a thinking phase.
-          thinkingBudget:
-              voiceReply == null ? null : const ThinkingBudget(maxTokens: 0),
-        );
+    final inference = ref.read(chatInferenceProvider);
+    final thinkingBudget =
+        voiceReply == null ? null : const ThinkingBudget(maxTokens: 0);
+    final maxTokens = voiceReply == null ? 4096 : 512;
 
     // Throttle UI updates to ~20fps. Pushing the entire growing buffer to the
     // widget tree on every token starves the frame pipeline on low-end
@@ -407,8 +401,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     int lastUiFlushMs = 0;
     final uiFlushIntervalMs = PerformanceService.instance.streamingIntervalMs;
 
-    await for (final token in _readTokens(stream, generation)) {
-      if (!_isCurrent(generation) || _shouldStop) break;
+    void takeAnswer(String token) {
       if (_isModelLoading) setState(() => _isModelLoading = false);
       if (!(_decodeClock?.isRunning ?? false)) {
         (_decodeClock ??= Stopwatch()).start();
@@ -421,6 +414,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         lastUiFlushMs = nowMs;
       }
       voiceReply?.addText(token);
+    }
+
+    final selected = ToolRouter.selectTools(
+      userMessage: prompt,
+      modelId: model.id,
+      isAndroid: defaultTargetPlatform == TargetPlatform.android,
+      webSearchEnabled: tools?.any((tool) => tool.name == 'web_search') ?? false,
+      memoryEnabled: tools?.any((tool) => tool.name == 'save_memory') ?? false,
+      phoneActionsEnabled:
+          tools?.any((tool) => tool.name == 'phone_action') ?? false,
+      available: tools ?? const [],
+    );
+    final harness = AssistantHarness(inference);
+    _activeHarness = harness;
+    final chips = List<String>.of(_toolChipsNotifier.value);
+    try {
+      await for (final event in harness.run(
+        modelId: model.id,
+        prompt: prompt,
+        userMessage: prompt,
+        localPath: model.localPath,
+        systemPrompt: systemPrompt,
+        history: history,
+        maxTokens: maxTokens,
+        imagePaths: imagePaths,
+        audioPaths: audioPaths,
+        // Liquid Fusion VL 2B thinks by default. Spoken answers skip reasoning: the
+        // budget closes the reasoning block immediately so Nomad Voice (and
+        // voice quick-search queries) reply without a thinking phase.
+        thinkingBudget: thinkingBudget,
+        tools: selected,
+      )) {
+        if (!_isCurrent(generation) || _shouldStop) break;
+        if (event is AnswerToken) {
+          takeAnswer(event.text);
+        } else if (event is ToolStarted) {
+          chips.add(event.displayLabel);
+          _toolChipsNotifier.value = List.of(chips);
+        } else if (event is ToolFinished) {
+          if (chips.isNotEmpty) chips.removeLast();
+          chips.add(event.ok
+              ? event.summary
+              : 'Could not finish ${event.toolName}');
+          _toolChipsNotifier.value = List.of(chips);
+        } else if (event is HarnessError) {
+          final message = event.message.startsWith('Error:')
+              ? event.message
+              : 'Error: ${event.message.replaceFirst('Bad state: ', '')}';
+          takeAnswer(message);
+        }
+      }
+    } finally {
+      if (identical(_activeHarness, harness)) _activeHarness = null;
     }
 
     // Flush any tokens withheld by the throttle so the fully streamed text is
@@ -550,6 +596,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     setState(() => _isStreaming = true);
     _shouldStop = false;
     _streamingTextNotifier.value = '';
+    _toolChipsNotifier.value = <String>[];
     try {
       if (attachedImages.isNotEmpty) {
         final supportsImages = ModelService.getMmprojUrl(selectedModel.id) !=
@@ -722,6 +769,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           contextTokens:
               inference.lastPromptTokens + inference.lastOutputTokens,
           contextLimit: inference.contextSize,
+          toolChips: List.of(_toolChipsNotifier.value),
         );
         ref.read(chatMessagesProvider.notifier).addMessage(reply);
         await _saveConversation(
@@ -1338,6 +1386,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _focusNode.removeListener(_composerFocusChanged);
     _focusNode.dispose();
     _streamingTextNotifier.dispose();
+    _toolChipsNotifier.dispose();
     _modeController.dispose();
     super.dispose();
   }
@@ -2330,7 +2379,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         isUser: false,
       );
 
-      bubbleContent = textContent;
+      bubbleContent = msg.toolChips.isEmpty
+          ? textContent
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _ToolChipRow(labels: msg.toolChips, nomad: nomad),
+                const SizedBox(height: 8),
+                textContent,
+              ],
+            );
     } else {
       final fileNames = attachedFileNames(msg.text);
       final question = fileNames.isEmpty ? msg.text : visibleUserText(msg.text);
@@ -2651,24 +2709,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return RepaintBoundary(
       child: Padding(
         padding: EdgeInsets.only(bottom: isLast ? 0.0 : 10.0),
-        child: ValueListenableBuilder<String>(
-          valueListenable: _streamingTextNotifier,
-          builder: (context, streamingText, _) {
-            if (streamingText.isEmpty) {
+        child: ValueListenableBuilder<List<String>>(
+          valueListenable: _toolChipsNotifier,
+          builder: (context, chips, _) {
+            return ValueListenableBuilder<String>(
+              valueListenable: _streamingTextNotifier,
+              builder: (context, streamingText, _) {
+            if (streamingText.isEmpty && chips.isEmpty) {
               return const NomadThinkingIndicator();
             }
             final cleanText = stripThinkingTags(streamingText);
-            if (cleanText.isEmpty) {
+            if (cleanText.isEmpty && chips.isEmpty) {
               return const SizedBox.shrink();
             }
             final nomad = Theme.of(context).extension<NomadColorsExtension>()!;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  cleanText,
-                  style: textTheme.bodyMedium?.copyWith(height: 1.45),
-                ),
+                if (chips.isNotEmpty) ...[
+                  _ToolChipRow(labels: chips, nomad: nomad),
+                  const SizedBox(height: 8),
+                ],
+                if (cleanText.isNotEmpty)
+                  Text(
+                    cleanText,
+                    style: textTheme.bodyMedium?.copyWith(height: 1.45),
+                  ),
                 if (_showTokenSpeed && _liveStatsLabel.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -2679,6 +2745,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
                   ),
               ],
+            );
+              },
             );
           },
         ),
@@ -3403,6 +3471,38 @@ class _AnimatedPencilButton extends StatelessWidget {
           colorFilter: ColorFilter.mode(nomad.textPrimary, BlendMode.srcIn),
         )),
       ),
+    );
+  }
+}
+
+class _ToolChipRow extends StatelessWidget {
+  const _ToolChipRow({required this.labels, required this.nomad});
+
+  final List<String> labels;
+  final NomadColorsExtension nomad;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final label in labels)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: nomad.surface,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: nomad.border),
+            ),
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: nomad.textSecondary,
+                  ),
+            ),
+          ),
+      ],
     );
   }
 }

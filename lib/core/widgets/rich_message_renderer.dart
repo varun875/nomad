@@ -117,7 +117,7 @@ class RichMessageRenderer extends StatelessWidget {
       }
     }
     for (final match in _thinkRegex.allMatches(text)) {
-      // Groups 1 and 2 contain the content for the two Gemma 4 patterns
+      // Groups 1 and 2 contain the content for the two channel-style thought patterns
       var content = (match.group(1) ?? match.group(2) ?? '').trim();
       // Strip the "thought" label if present at the start
       if (content.startsWith('thought')) {

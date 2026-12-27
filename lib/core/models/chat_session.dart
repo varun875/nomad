@@ -12,6 +12,10 @@ class ChatMessage {
   /// Context window the reply was generated against.
   final int contextLimit;
 
+  /// Tool status shown beside the reply. Kept out of [text] so history and
+  /// speech stay as the answer itself.
+  final List<String> toolChips;
+
   ChatMessage({
     required this.text,
     required this.fromUser,
@@ -21,6 +25,7 @@ class ChatMessage {
     this.outputTokens = 0,
     this.contextTokens = 0,
     this.contextLimit = 0,
+    this.toolChips = const [],
   });
 
   Map<String, dynamic> toJson() {
@@ -33,6 +38,7 @@ class ChatMessage {
       'outputTokens': outputTokens,
       'contextTokens': contextTokens,
       'contextLimit': contextLimit,
+      'toolChips': toolChips,
     };
   }
 
@@ -46,6 +52,7 @@ class ChatMessage {
       outputTokens: (json['outputTokens'] as num?)?.toInt() ?? 0,
       contextTokens: (json['contextTokens'] as num?)?.toInt() ?? 0,
       contextLimit: (json['contextLimit'] as num?)?.toInt() ?? 0,
+      toolChips: (json['toolChips'] as List?)?.cast<String>() ?? const [],
     );
   }
 }
